@@ -1,5 +1,5 @@
 # visualizacion.py
-# Visualización de resultados - VERSIÓN CON COBERTURA URBANIZADA + RUIDO
+# Visualización de resultados - VERSIÓN COMPLETA CON NUEVAS FUNCIONALIDADES
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -71,6 +71,14 @@ class Visualizador:
 
     def dibujar_evolucion_en_ax(self, ax, historial_mejor, historial_promedio, tema_oscuro=False):
         ax.clear()
+        
+        if not historial_mejor or not historial_promedio:
+            ax.text(0.5, 0.5, 'Esperando datos...', 
+                    transform=ax.transAxes, ha='center', va='center',
+                    color='white' if tema_oscuro else 'black')
+            self._aplicar_estilo_ax(ax, tema_oscuro=tema_oscuro)
+            return
+            
         generaciones = range(1, len(historial_mejor) + 1)
 
         if historial_mejor:
@@ -297,6 +305,171 @@ class Visualizador:
         
         self._aplicar_estilo_ax(ax, tema_oscuro=tema_oscuro)
         print("  Diagrama completado")
+
+    def dibujar_mapa_cobertura_sin_torres(self, ax, torres, tema_oscuro=False):
+        """
+        Dibuja SOLO el mapa de cobertura acústica (heatmap) sin marcar las torres.
+        """
+        ax.clear()
+        
+        torres_reales = []
+        for torre in torres:
+            x_real = self.x_min + torre['x']
+            y_real = self.y_min + torre['y']
+            torres_reales.append({
+                'x': x_real,
+                'y': y_real,
+                'potencia': torre['potencia']
+            })
+        
+        # Dibujar calles de fondo
+        if hasattr(self.ciudad, 'gdf_calles'):
+            for _, row in self.ciudad.gdf_calles.iterrows():
+                if row.geometry and hasattr(row.geometry, 'xy'):
+                    try:
+                        x, y = row.geometry.xy
+                        ax.plot(x, y, color='#333333', linewidth=0.4, alpha=0.5, zorder=1)
+                    except:
+                        pass
+        
+        resolucion = 60
+        x_vals = np.linspace(self.x_min, self.x_max, resolucion)
+        y_vals = np.linspace(self.y_min, self.y_max, resolucion)
+        
+        sonido_total = np.zeros((resolucion, resolucion))
+        
+        for i in range(resolucion):
+            for j in range(resolucion):
+                x = x_vals[i]
+                y = y_vals[j]
+                suma_lineal = 0
+                for torre in torres_reales:
+                    dx = x - torre['x']
+                    dy = y - torre['y']
+                    distancia = np.sqrt(dx*dx + dy*dy)
+                    if distancia < 1:
+                        distancia = 1
+                    dB = torre['potencia'] - 20 * np.log10(distancia) - 0.01 * distancia
+                    if dB > 0:
+                        suma_lineal += 10 ** (dB / 10)
+                if suma_lineal > 0:
+                    sonido_total[i, j] = 10 * np.log10(suma_lineal)
+                else:
+                    sonido_total[i, j] = 0
+        
+        im = ax.imshow(sonido_total.T, origin='lower', 
+                       extent=[self.x_min, self.x_max, self.y_min, self.y_max],
+                       cmap='RdYlGn', alpha=0.7, vmin=50, vmax=90, zorder=2)
+        
+        cbar = ax.figure.colorbar(im, ax=ax, shrink=0.7)
+        cbar.set_label('Nivel de sonido (dB)', fontsize=10)
+        
+        ax.set_xlim(self.x_min, self.x_max)
+        ax.set_ylim(self.y_min, self.y_max)
+        
+        def format_km(x, pos):
+            return f'{x/1000:.0f} km'
+        
+        ax.xaxis.set_major_formatter(plt.FuncFormatter(format_km))
+        ax.yaxis.set_major_formatter(plt.FuncFormatter(format_km))
+        
+        ax.set_xlabel('X (km)')
+        ax.set_ylabel('Y (km)')
+        ax.set_title('Mapa de Cobertura Acústica (sin torres)')
+        
+        self._aplicar_estilo_ax(ax, tema_oscuro=tema_oscuro)
+    
+    def dibujar_mapa_torres_sobre_calles(self, ax, torres, tema_oscuro=False):
+        """
+        Dibuja el mapa real de calles con la ubicación de las torres.
+        """
+        ax.clear()
+        
+        # Dibujar calles
+        if hasattr(self.ciudad, 'gdf_calles'):
+            for _, row in self.ciudad.gdf_calles.iterrows():
+                if row.geometry and hasattr(row.geometry, 'xy'):
+                    try:
+                        x, y = row.geometry.xy
+                        ax.plot(x, y, color='#555555', linewidth=0.5, alpha=0.8, zorder=1)
+                    except:
+                        pass
+        
+        # Dibujar manzanas (opcional)
+        if hasattr(self.ciudad, 'gdf_manzanas') and self.ciudad.gdf_manzanas is not None:
+            self.ciudad.gdf_manzanas.boundary.plot(ax=ax, color='#444444', linewidth=0.3, alpha=0.4, zorder=1)
+        
+        # Dibujar torres
+        torres_reales = []
+        for torre in torres:
+            x_real = self.x_min + torre['x']
+            y_real = self.y_min + torre['y']
+            torres_reales.append((x_real, y_real, torre['potencia']))
+        
+        # Colorear torres según potencia
+        if torres_reales:
+            potencias = [t[2] for t in torres_reales]
+            norm = plt.Normalize(min(potencias), max(potencias))
+            cmap = plt.cm.plasma
+            
+            for i, (x, y, potencia) in enumerate(torres_reales):
+                color = cmap(norm(potencia))
+                ax.plot(x, y, 'o', markersize=10, color=color, 
+                        markeredgecolor='white', markeredgewidth=1.5, zorder=3)
+                ax.annotate(str(i+1), (x, y), 
+                           xytext=(8, 8), textcoords='offset points',
+                           fontsize=8, color='white', fontweight='bold',
+                           bbox=dict(boxstyle='circle', facecolor=color, alpha=0.9, edgecolor='white'), 
+                           zorder=4)
+            
+            # Agregar colorbar de potencia
+            sm = plt.cm.ScalarMappable(cmap=cmap, norm=norm)
+            sm.set_array([])
+            cbar = ax.figure.colorbar(sm, ax=ax, shrink=0.7)
+            cbar.set_label('Potencia (dB)', fontsize=10)
+        
+        ax.set_xlim(self.x_min, self.x_max)
+        ax.set_ylim(self.y_min, self.y_max)
+        
+        def format_km(x, pos):
+            return f'{x/1000:.0f} km'
+        
+        ax.xaxis.set_major_formatter(plt.FuncFormatter(format_km))
+        ax.yaxis.set_major_formatter(plt.FuncFormatter(format_km))
+        
+        ax.set_xlabel('X (km)')
+        ax.set_ylabel('Y (km)')
+        ax.set_title(f'Ubicación de Torres sobre Mapa Real ({len(torres)} torres)')
+        
+        self._aplicar_estilo_ax(ax, tema_oscuro=tema_oscuro)
+    
+    def obtener_texto_tabla_individuos(self, individuos):
+        """
+        Retorna el texto formateado de la tabla de los mejores individuos.
+        """
+        lineas = []
+        lineas.append("=" * 80)
+        lineas.append("COMPARATIVA DE LOS MEJORES TRES INDIVIDUOS")
+        lineas.append("=" * 80)
+        
+        for idx, ind in enumerate(individuos, 1):
+            lineas.append(f"\n--- INDIVIDUO #{idx} ---")
+            lineas.append(f"  Número de torres: {ind.obtener_n_torres()}")
+            lineas.append(f"  Cobertura: {ind.cobertura:.2f}%")
+            if getattr(ind, 'cobertura_simple', None) is not None:
+                lineas.append(f"  Cobertura simple: {ind.cobertura_simple:.2f}%")
+            lineas.append(f"  Solapamiento: {ind.solapamiento:.2f} m²")
+            lineas.append(f"  Costo total: ${ind.costo:,.2f}")
+            lineas.append(f"  Aptitud (fitness): {ind.fitness:.4f}")
+            lineas.append("\n  Detalle de torres (primeras 10):")
+            for i, torre in enumerate(ind.torres[:10], 1):
+                x_real = self.x_min + torre['x']
+                y_real = self.y_min + torre['y']
+                lineas.append(f"    Torre {i:2d}: (x={x_real:.0f}, y={y_real:.0f}), Potencia={torre['potencia']:.1f} dB")
+            if len(ind.torres) > 10:
+                lineas.append(f"    ... y {len(ind.torres)-10} torres más")
+        
+        return "\n".join(lineas)
 
     def _mostrar_o_guardar(self, nombre_archivo):
         backend = plt.get_backend().lower()

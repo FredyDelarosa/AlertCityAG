@@ -92,7 +92,7 @@ def calcular_cobertura_con_obstaculos(ciudad, modelo, torres):
 
 
 def main():
-    presupuesto = 150_000_000
+    presupuesto = 60_000_000
     min_torres = 5
     
     print("="*60)
@@ -209,5 +209,38 @@ def main():
 
 
 if __name__ == "__main__":
-    configurar_semilla()
-    main()
+    import sys
+    
+    # Si se pasa --gui como argumento, inicia la interfaz gráfica
+    if len(sys.argv) > 1 and sys.argv[1] == "--gui":
+        configurar_semilla()
+        
+        # Crear ciudad (igual que en modo consola)
+        print("\nIniciando AlertCity-GA en modo GUI...")
+        
+        if not os.path.exists(RUTA_CALLES):
+            print(f"ERROR: No se encuentra el shapefile en: {RUTA_CALLES}")
+            sys.exit(1)
+        
+        # Verificar matriz de obstáculos
+        if os.path.exists(RUTA_MATRIZ_OBSTACULOS):
+            print(f"✓ Matriz de obstáculos encontrada: {RUTA_MATRIZ_OBSTACULOS}")
+        else:
+            print(f"⚠ ADVERTENCIA: No se encontró {RUTA_MATRIZ_OBSTACULOS}")
+        
+        # Cargar ciudad
+        if os.path.exists(RUTA_MANZANAS):
+            ciudad = CiudadReal(RUTA_CALLES, RUTA_MANZANAS, RUTA_POIS, RUTA_DENSIDAD, ruta_matriz=RUTA_MATRIZ_OBSTACULOS)
+        else:
+            ciudad = CiudadReal(RUTA_CALLES, None, RUTA_POIS, RUTA_DENSIDAD, ruta_matriz=RUTA_MATRIZ_OBSTACULOS)
+        
+        modelo_acustico = ModeloAcusticoFast()
+        visualizador = Visualizador(modelo_acustico, ciudad)
+        
+        # Iniciar GUI
+        from gui import iniciar_gui
+        iniciar_gui(ciudad, modelo_acustico, visualizador)
+    else:
+        # Modo consola (comportamiento original)
+        configurar_semilla()
+        main()
