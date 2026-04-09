@@ -33,7 +33,7 @@ class ModeloAcusticoFast:
         # Crear grid de puntos (una sola vez)
         x_vals = np.linspace(0, ciudad.largo, ciudad.resolucion)
         y_vals = np.linspace(0, ciudad.ancho, ciudad.resolucion)
-        X, Y = np.meshgrid(x_vals, y_vals)
+        X, Y = np.meshgrid(x_vals, y_vals, indexing='ij')
         
         # Obtener prioridades
         prioridades = ciudad.grid_prioridades
@@ -86,48 +86,101 @@ class ModeloAcusticoFast:
         return cobertura, area_interferencia, sonido_total_db
     
     @staticmethod
-    def sonido_total_en_punto(x, y, torres):
+    def sonido_total_en_punto(x, y, torres, ciudad=None):
         """
         Versión no vectorizada para un solo punto (mantenida por compatibilidad)
+        AHORA CON OBSTÁCULOS
         """
         if not torres:
             return 0
-        
+    
         suma_lineal = 0
         for torre in torres:
             distancia = np.sqrt((x - torre['x'])**2 + (y - torre['y'])**2)
             distancia = max(distancia, 0.1)
+        
+            # Atenuación geométrica y atmosférica
             atenuacion = 20 * np.log10(distancia) + ALPHA * distancia
-            dB = torre['potencia'] - atenuacion
+        
+            # Atenuación por obstáculos (edificios)
+            atenuacion_obstaculos = 0.0
+            if ciudad is not None and hasattr(ciudad, 'atenuacion_por_obstaculos'):
+                atenuacion_obstaculos = ciudad.atenuacion_por_obstaculos(
+                    torre['x'], torre['y'], x, y
+                )
+                # Verificación para depuración (solo imprimir una vez)
+                #if atenuacion_obstaculos > 0:
+                    #print(f"      [DEBUG] Atenuación por obstáculos: {atenuacion_obstaculos:.2f} dB")
+        
+            dB = torre['potencia'] - atenuacion - atenuacion_obstaculos
             dB = max(dB, 0)
             suma_lineal += 10 ** (dB / 10)
-        
+    
         if suma_lineal == 0:
             return 0
+    
+        return 10 * np.log10(suma_lineal)   
+    
+
+    @staticmethod
+    def sonido_total_en_punto_con_obstaculos(x, y, torres, ciudad):
+        """
+        Versión con obstáculos para usar durante la evolución
+        """
+        if not torres or ciudad is None:
+            return ModeloAcusticoFast.sonido_total_en_punto(x, y, torres)
+    
+        suma_lineal = 0
+        for torre in torres:
+            distancia = np.sqrt((x - torre['x'])**2 + (y - torre['y'])**2)
+            distancia = max(distancia, 0.1)
         
+            atenuacion = 20 * np.log10(distancia) + ALPHA * distancia
+        
+            # Obtener atenuación por obstáculos
+            atenuacion_obstaculos = ciudad.atenuacion_por_obstaculos(
+                torre['x'], torre['y'], x, y
+            )
+        
+            dB = torre['potencia'] - atenuacion - atenuacion_obstaculos
+            dB = max(dB, 0)
+            suma_lineal += 10 ** (dB / 10)
+    
+        if suma_lineal == 0:
+            return 0
         return 10 * np.log10(suma_lineal)
     
     @staticmethod
-    def hay_interferencia_destructiva(x, y, torres):
+    def hay_interferencia_destructiva(x, y, torres, ciudad=None):
         """
         Versión no vectorizada para un solo punto (mantenida por compatibilidad)
+        AHORA CON OBSTÁCULOS
         """
         if len(torres) < 2:
             return False
-        
+    
         aportes = []
         for torre in torres:
             distancia = np.sqrt((x - torre['x'])**2 + (y - torre['y'])**2)
             distancia = max(distancia, 0.1)
+        
+            # Atenuación geométrica y atmosférica
             atenuacion = 20 * np.log10(distancia) + ALPHA * distancia
-            dB = torre['potencia'] - atenuacion
-            dB = max(dB, 0)
-            aportes.append(dB)
         
+            # Atenuación por obstáculos
+            atenuacion_obstaculos = 0.0
+            if ciudad is not None and hasattr(ciudad, 'atenuacion_por_obstaculos'):
+                atenuacion_obstaculos = ciudad.atenuacion_por_obstaculos(
+                    torre['x'], torre['y'], x, y
+                )
+        
+            dB = torre['potencia'] - atenuacion - atenuacion_obstaculos
+            aportes.append(max(dB, 0))
+    
         max_individual = max(aportes)
-        
+    
         # Suma energética
         suma_lineal = sum(10 ** (a / 10) for a in aportes)
         total = 10 * np.log10(suma_lineal) if suma_lineal > 0 else 0
-        
+    
         return total < max_individual - 3

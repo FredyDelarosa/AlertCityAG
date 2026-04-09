@@ -1,14 +1,14 @@
 # main.py
-# Punto de entrada principal - Versión optimizada
+# Punto de entrada principal - Versión con SHAPEFILE REAL + POIs + Densidad + Ruido + Obstáculos
 
 import random
 import numpy as np
 import importlib.util
 import matplotlib
 import time
+import os
 
 def configurar_backend_matplotlib():
-    """Configura un backend interactivo si Tk está disponible; si no, usa fallback seguro."""
     if importlib.util.find_spec("_tkinter") is not None:
         matplotlib.use('TkAgg')
     else:
@@ -20,114 +20,193 @@ def configurar_backend_matplotlib():
 configurar_backend_matplotlib()
 
 from config import (
-    POBLACION_TAMANO, GENERACIONES, LARGO_CIUDAD, ANCHO_CIUDAD,
-    COSTO_BASE_TORRE, COSTO_POR_DB, POTENCIA_MIN
+    POBLACION_TAMANO, GENERACIONES, COSTO_BASE_TORRE, COSTO_POR_DB, POTENCIA_MIN, UMBRAL_DB
 )
-from ciudad import Ciudad
+from ciudad_real import CiudadReal
 from acustica_fast import ModeloAcusticoFast
 from individuo import Individuo
 from ag import AlgoritmoGenetico
 from visualizacion import Visualizador
 
-# ===== CONFIGURACIÓN DE REPRODUCIBILIDAD =====
-# Cambia USE_FIXED_SEED = True si quieres resultados reproducibles
-USE_FIXED_SEED = False      # False para resultados aleatorios cada vez
-FIXED_SEED = 42             # Semilla fija (solo si USE_FIXED_SEED = True)
+USE_FIXED_SEED = False
+FIXED_SEED = 42
+
+RUTA_CALLES = "/home/fredy/Descargas/mygeodata/Tuxtla_Gutierrez/entities-LINESTRING.shp"
+RUTA_MANZANAS = "/home/fredy/Descargas/mygeodata/Tuxtla_Gutierrez/entities-MULTILINESTRING.shp"
+RUTA_POIS = "/home/fredy/Documentos/IA/AlertCity/datos/pois_tuxtla_utm.csv"
+RUTA_DENSIDAD = "/home/fredy/Documentos/IA/AlertCity/datos/densidad_tuxtla_ageb.shp"
+RUTA_MATRIZ_OBSTACULOS = "/home/fredy/Documentos/IA/AlertCity/datos/matriz_atenuacion_tuxtla.npz"
+
 
 def configurar_semilla():
-    """Configura la semilla aleatoria según la configuración"""
     if USE_FIXED_SEED:
         random.seed(FIXED_SEED)
         np.random.seed(FIXED_SEED)
-        print(f"\n[INFO] Usando semilla fija: {FIXED_SEED} (resultados reproducibles)")
+        print(f"\n[INFO] Usando semilla fija: {FIXED_SEED}")
     else:
         seed = int(time.time())
         random.seed(seed)
         np.random.seed(seed)
-        print(f"\n[INFO] Semilla aleatoria: {seed} (resultados diferentes en cada ejecución)")
-        print(f"      Para reproducir este resultado, agrega: random.seed({seed})")
+        print(f"\n[INFO] Semilla aleatoria: {seed}")
+
+
+def calcular_cobertura_con_obstaculos(ciudad, modelo, torres):
+    """
+    Calcula la cobertura considerando obstáculos (edificios)
+    """
+    resolucion = ciudad.resolucion
+    x_vals = np.linspace(0, ciudad.largo, resolucion)
+    y_vals = np.linspace(0, ciudad.ancho, resolucion)
+    
+    prioridades = ciudad.grid_prioridades
+    mascara_urbanizada = prioridades > 0
+    suma_prioridades_total = np.sum(prioridades[mascara_urbanizada])
+    
+    if suma_prioridades_total == 0:
+        return 0.0
+    
+    suma_prioridades_cubiertas = 0.0
+    
+    print(f"    Calculando cobertura con obstáculos ({resolucion}x{resolucion} puntos)...")
+    
+    primera_vez = True
+    
+    for i, x in enumerate(x_vals):
+        for j, y in enumerate(y_vals):
+            if mascara_urbanizada[i, j]:
+                prioridad = prioridades[i, j]
+                sonido = modelo.sonido_total_en_punto(x, y, torres, ciudad=ciudad)
+                
+                if primera_vez:
+                    sonido_sin_obs = modelo.sonido_total_en_punto(x, y, torres, ciudad=None)
+                    print(f"    [DEBUG] Primer punto: con obstáculos={sonido:.2f} dB, sin obstáculos={sonido_sin_obs:.2f} dB")
+                    primera_vez = False
+                
+                if sonido >= UMBRAL_DB:
+                    suma_prioridades_cubiertas += prioridad
+        
+        if (i + 1) % 10 == 0:
+            print(f"      Progreso: {i+1}/{resolucion} filas...")
+    
+    return (suma_prioridades_cubiertas / suma_prioridades_total) * 100.0
+
 
 def main():
-    # ===== PARÁMETROS DEL USUARIO =====
-    # Estos valores los proporciona el usuario (Protección Civil)
-    presupuesto = 10_000_000      # Pesos mexicanos (aumentado para pruebas)
-    min_torres = 5                # Mínimo de torres que acepta el usuario
+    presupuesto = 150_000_000
+    min_torres = 5
     
     print("="*60)
     print("ALERTCITY-GA: Optimización de Redes de Alerta Sísmica")
     print("="*60)
-    print(f"\nParámetros de entrada:")
+    print("\nParámetros de entrada:")
     print(f"  Presupuesto: ${presupuesto:,.2f}")
     print(f"  Mínimo de torres: {min_torres}")
     
-    # ===== INICIALIZAR COMPONENTES =====
-    ciudad = Ciudad()
-    modelo_acustico = ModeloAcusticoFast()  # <-- USAR VERSIÓN RÁPIDA
+    print("\nCargando shapefile de Tuxtla Gutiérrez...")
     
-    # Calcular máximo de torres según presupuesto
+    if not os.path.exists(RUTA_CALLES):
+        print(f"ERROR: No se encuentra el shapefile en: {RUTA_CALLES}")
+        return
+    
+    # Verificar matriz de obstáculos
+    if os.path.exists(RUTA_MATRIZ_OBSTACULOS):
+        print(f"✓ Matriz de obstáculos encontrada: {RUTA_MATRIZ_OBSTACULOS}")
+    else:
+        print(f"⚠ ADVERTENCIA: No se encontró {RUTA_MATRIZ_OBSTACULOS}")
+        print("  La evolución se ejecutará SIN atenuación por obstáculos.\n")
+    
+    # Cargar ciudad con todos los componentes (PASANDO LA RUTA DE LA MATRIZ)
+    if os.path.exists(RUTA_MANZANAS):
+        ciudad = CiudadReal(RUTA_CALLES, RUTA_MANZANAS, RUTA_POIS, RUTA_DENSIDAD, ruta_matriz=RUTA_MATRIZ_OBSTACULOS)
+    else:
+        ciudad = CiudadReal(RUTA_CALLES, None, RUTA_POIS, RUTA_DENSIDAD, ruta_matriz=RUTA_MATRIZ_OBSTACULOS)
+    
+    ciudad.graficar_mapa_base()
+    ciudad.graficar_grid_prioridades()
+    
+    modelo_acustico = ModeloAcusticoFast()
+    
     costo_torre_min = COSTO_BASE_TORRE + POTENCIA_MIN * COSTO_POR_DB
     max_torres = int(presupuesto / costo_torre_min)
     min_torres = min(min_torres, max_torres)
     
+    print(f"\n  Dimensiones ciudad real: {ciudad.largo:.0f} m × {ciudad.ancho:.0f} m")
     print(f"  Máximo de torres (según presupuesto): {max_torres}")
     print(f"  Rango de torres: {min_torres} - {max_torres}")
     
-    # ===== INICIALIZAR ALGORITMO GENÉTICO =====
     ag = AlgoritmoGenetico(modelo_acustico, ciudad, presupuesto, min_torres, max_torres)
     
-    # ===== CREAR POBLACIÓN INICIAL =====
     print(f"\nCreando población inicial de {POBLACION_TAMANO} individuos...")
     poblacion = []
     
     for i in range(POBLACION_TAMANO):
-        individuo = Individuo.crear_aleatorio(min_torres, max_torres)
+        individuo = Individuo.crear_aleatorio(min_torres, max_torres, ciudad)
         ag.evaluar_fitness(individuo)
         poblacion.append(individuo)
         
-        # Mostrar progreso cada 20 individuos
         if (i + 1) % 20 == 0:
             print(f"  Creados {i+1}/{POBLACION_TAMANO} individuos...")
     
-    # Verificar que todos tienen fitness evaluado
     sin_fitness = [i for i in poblacion if i.fitness is None]
     if sin_fitness:
         print(f"  ADVERTENCIA: {len(sin_fitness)} individuos sin fitness. Reevaluando...")
         for ind in sin_fitness:
             ag.evaluar_fitness(ind)
     
-    # ===== EJECUTAR EVOLUCIÓN =====
     print(f"\nIniciando evolución por {GENERACIONES} generaciones...")
     print("-"*40)
     
-    mejor_individuo, historial_mejor, historial_promedio = ag.evolucionar(poblacion, GENERACIONES)
+    mejor_individuo, poblacion_ordenada, historial_mejor, historial_promedio = ag.evolucionar(poblacion, GENERACIONES)
     
-    # ===== RESULTADOS =====
+    cobertura_urbanizada = mejor_individuo.cobertura if mejor_individuo.cobertura is not None else 0.0
+    cobertura_urbanizada_simple = (
+        mejor_individuo.cobertura_simple if mejor_individuo.cobertura_simple is not None else cobertura_urbanizada
+    )
+    
     print("\n" + "="*60)
     print("RESULTADOS FINALES")
     print("="*60)
     
-    print(f"\nMEJOR CONFIGURACIÓN ENCONTRADA:")
+    print("\nMEJOR CONFIGURACIÓN ENCONTRADA:")
     print(f"  Número de torres: {mejor_individuo.obtener_n_torres()}")
-    print(f"  Cobertura: {mejor_individuo.cobertura:.2f}%")
+    print(f"  ★ COBERTURA (ÁREA URBANIZADA, CON OBSTÁCULOS): {cobertura_urbanizada:.2f}% ★")
+    print(f"  Cobertura urbanizada simple (sin ponderar): {cobertura_urbanizada_simple:.2f}%")
     print(f"  Solapamiento: {mejor_individuo.solapamiento:.2f} m²")
     print(f"  Costo total: ${mejor_individuo.costo:,.2f}")
+    print(f"  Presupuesto utilizado: {mejor_individuo.costo / presupuesto * 100:.1f}%")
     print(f"  Aptitud: {mejor_individuo.fitness:.4f}")
     
-    # ===== VISUALIZACIONES =====
+    # Diagnóstico rápido
+    print("\n--- DIAGNÓSTICO ---")
+    potencias = [t['potencia'] for t in mejor_individuo.torres]
+    print(f"  Potencia promedio: {np.mean(potencias):.1f} dB")
+    print(f"  Potencia mínima: {np.min(potencias):.1f} dB")
+    print(f"  Potencia máxima: {np.max(potencias):.1f} dB")
+    
     visualizador = Visualizador(modelo_acustico, ciudad)
-    
-    # Gráfica de evolución
     visualizador.graficar_evolucion(historial_mejor, historial_promedio)
+    visualizador.graficar_mapa_cobertura(
+        mejor_individuo.torres,
+        cobertura_urbanizada=cobertura_urbanizada,
+        cobertura_urbanizada_simple=cobertura_urbanizada_simple
+    )
     
-    # Mapa de cobertura
-    visualizador.graficar_mapa_cobertura(mejor_individuo.torres)
+    # SALIDAS ADICIONALES
+    print("\n" + "="*60)
+    print("SALIDAS ADICIONALES")
+    print("="*60)
     
-    # Diagrama de interferencia
     visualizador.graficar_diagrama_interferencia(mejor_individuo.torres)
+    
+    top_3 = ag.obtener_mejores_unicos(poblacion_ordenada, cantidad=3)
+    if len(top_3) < 3:
+        print(f"\n[INFO] Solo se encontraron {len(top_3)} individuos únicos entre los mejores resultados.")
+    visualizador.mostrar_tabla_individuos(top_3)
     
     print("\n" + "="*60)
     print("FINALIZADO")
     print("="*60)
+
 
 if __name__ == "__main__":
     configurar_semilla()
