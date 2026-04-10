@@ -1,5 +1,6 @@
 # main.py
 # Punto de entrada principal - Versión con SHAPEFILE REAL + POIs + Densidad + Ruido + Obstáculos
+# INCLUYE GENERACIÓN AUTOMÁTICA DE VISUALIZACIÓN 3D AL FINALIZAR
 
 import random
 import numpy as np
@@ -7,6 +8,7 @@ import importlib.util
 import matplotlib
 import time
 import os
+import sys
 
 def configurar_backend_matplotlib():
     if importlib.util.find_spec("_tkinter") is not None:
@@ -91,6 +93,40 @@ def calcular_cobertura_con_obstaculos(ciudad, modelo, torres):
     return (suma_prioridades_cubiertas / suma_prioridades_total) * 100.0
 
 
+def generar_visualizacion_3d_resultado(ciudad, modelo_acustico, mejor_individuo, min_torres, max_torres):
+    try:
+        from visualizacion_3d_correcta import generar_visualizacion_3d, generar_comparativa_3d
+        from individuo import Individuo
+        
+        print("\n" + "="*60)
+        print("GENERANDO VISUALIZACIONES 3D INTERACTIVAS")
+        print("="*60)
+        
+        print("  Creando configuración aleatoria de referencia...")
+        ind_aleatorio = Individuo.crear_aleatorio(min_torres, max_torres, ciudad)
+        
+        print("  Generando comparativa 3D...")
+        generar_comparativa_3d(ciudad, modelo_acustico, ind_aleatorio.torres, mejor_individuo.torres)
+        
+        print("  Generando visualización 3D completa...")
+        cobertura = mejor_individuo.cobertura if mejor_individuo.cobertura else 0.0
+        n_torres = mejor_individuo.obtener_n_torres()
+        generar_visualizacion_3d(
+            ciudad, modelo_acustico, mejor_individuo.torres,
+            titulo=f"Red Óptima AG - Tuxtla Gutiérrez ({cobertura:.1f}% cobertura, {n_torres} torres)"
+        )
+        
+        print("\n✅ Visualizaciones 3D generadas:")
+        print("   📁 alertcity_comparativa_3d.html")
+        print("   📁 alertcity_3d.html")
+        return True
+    except Exception as e:
+        print(f"\n⚠ No se pudo generar: {e}")
+        import traceback
+        traceback.print_exc()
+        return False
+
+
 def main():
     presupuesto = 60_000_000
     min_torres = 5
@@ -115,7 +151,7 @@ def main():
         print(f"⚠ ADVERTENCIA: No se encontró {RUTA_MATRIZ_OBSTACULOS}")
         print("  La evolución se ejecutará SIN atenuación por obstáculos.\n")
     
-    # Cargar ciudad con todos los componentes (PASANDO LA RUTA DE LA MATRIZ)
+    # Cargar ciudad con todos los componentes
     if os.path.exists(RUTA_MANZANAS):
         ciudad = CiudadReal(RUTA_CALLES, RUTA_MANZANAS, RUTA_POIS, RUTA_DENSIDAD, ruta_matriz=RUTA_MATRIZ_OBSTACULOS)
     else:
@@ -190,45 +226,24 @@ def main():
         cobertura_urbanizada=cobertura_urbanizada,
         cobertura_urbanizada_simple=cobertura_urbanizada_simple
     )
-    
-    # SALIDAS ADICIONALES
-    print("\n" + "="*60)
-    print("SALIDAS ADICIONALES")
-    print("="*60)
-    
-    visualizador.graficar_diagrama_interferencia(mejor_individuo.torres)
-    
-    top_3 = ag.obtener_mejores_unicos(poblacion_ordenada, cantidad=3)
-    if len(top_3) < 3:
-        print(f"\n[INFO] Solo se encontraron {len(top_3)} individuos únicos entre los mejores resultados.")
-    visualizador.mostrar_tabla_individuos(top_3)
-    
-    print("\n" + "="*60)
-    print("FINALIZADO")
-    print("="*60)
 
 
 if __name__ == "__main__":
-    import sys
-    
     # Si se pasa --gui como argumento, inicia la interfaz gráfica
     if len(sys.argv) > 1 and sys.argv[1] == "--gui":
         configurar_semilla()
         
-        # Crear ciudad (igual que en modo consola)
         print("\nIniciando AlertCity-GA en modo GUI...")
         
         if not os.path.exists(RUTA_CALLES):
             print(f"ERROR: No se encuentra el shapefile en: {RUTA_CALLES}")
             sys.exit(1)
         
-        # Verificar matriz de obstáculos
         if os.path.exists(RUTA_MATRIZ_OBSTACULOS):
             print(f"✓ Matriz de obstáculos encontrada: {RUTA_MATRIZ_OBSTACULOS}")
         else:
             print(f"⚠ ADVERTENCIA: No se encontró {RUTA_MATRIZ_OBSTACULOS}")
         
-        # Cargar ciudad
         if os.path.exists(RUTA_MANZANAS):
             ciudad = CiudadReal(RUTA_CALLES, RUTA_MANZANAS, RUTA_POIS, RUTA_DENSIDAD, ruta_matriz=RUTA_MATRIZ_OBSTACULOS)
         else:
@@ -237,7 +252,6 @@ if __name__ == "__main__":
         modelo_acustico = ModeloAcusticoFast()
         visualizador = Visualizador(modelo_acustico, ciudad)
         
-        # Iniciar GUI
         from gui import iniciar_gui
         iniciar_gui(ciudad, modelo_acustico, visualizador)
     else:
