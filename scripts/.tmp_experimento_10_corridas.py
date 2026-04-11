@@ -8,8 +8,8 @@ from individuo import Individuo
 from ag import AlgoritmoGenetico
 from config import POBLACION_TAMANO, GENERACIONES, COSTO_BASE_TORRE, COSTO_POR_DB, POTENCIA_MIN
 
-RUTA_CALLES = '/home/fredy/Descargas/mygeodata/Tuxtla_Gutierrez/entities-LINESTRING.shp'
-RUTA_MANZANAS = '/home/fredy/Descargas/mygeodata/Tuxtla_Gutierrez/entities-MULTILINESTRING.shp'
+RUTA_CALLES = '/home/fredy/Documentos/IA/AlertCity/datos/mygeodata/Tuxtla_Gutierrez/entities-LINESTRING.shp'
+RUTA_MANZANAS = '/home/fredy/Documentos/IA/AlertCity/datos/mygeodata/Tuxtla_Gutierrez/entities-MULTILINESTRING.shp'
 PRESUPUESTO = 60_000_000
 MIN_TORRES = 5
 SEEDS = [1775586001, 1775586002, 1775586003, 1775586004, 1775586005, 1775586006, 1775586007, 1775586008, 1775586009, 1775586010]

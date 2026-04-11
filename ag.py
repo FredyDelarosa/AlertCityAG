@@ -1,8 +1,3 @@
-# ag.py
-# Algoritmo Genético: selección, cruce, mutación, poda
-# Versión OPTIMIZADA con vectorización NumPy y caché
-# MODIFICADO: Incluye OBSTÁCULOS (edificios) en la evolución
-
 import random
 import copy
 import numpy as np
@@ -15,12 +10,6 @@ from config import (
 )
 
 class AlgoritmoGenetico:
-    """
-    Implementa las operaciones del Algoritmo Genético
-    Incluye:
-    - Ruido ambiental: zonas con mayor prioridad tienen umbral más alto
-    - Obstáculos: edificios atenúan el sonido
-    """
     
     def __init__(self, modelo_acustico, ciudad, presupuesto, min_torres, max_torres):
         self.modelo = modelo_acustico
@@ -111,9 +100,6 @@ class AlgoritmoGenetico:
         return self._area_por_celda_cache
 
     def _calcular_db_total_y_solapamiento_en_puntos(self, x_pts, y_pts, torres):
-        """
-        Versión ULTRA-VECTORIZADA: O(1) consultas a matriz
-        """
         if x_pts.size == 0:
             return np.array([], dtype=float), 0.0
         if not torres:
@@ -122,40 +108,30 @@ class AlgoritmoGenetico:
         n_puntos = len(x_pts)
         n_torres = len(torres)
     
-        # Arrays de torres
         torres_x = np.array([t['x'] for t in torres], dtype=float)
         torres_y = np.array([t['y'] for t in torres], dtype=float)
         torres_pot = np.array([t['potencia'] for t in torres], dtype=float)
-    
-        # Calcular distancias de TODOS los puntos a TODAS las torres (broadcasting)
-        # x_pts: (n_puntos,) -> (n_puntos, 1)
-        # torres_x: (n_torres,) -> (1, n_torres)
+        
         dx = x_pts[:, np.newaxis] - torres_x[np.newaxis, :]
         dy = y_pts[:, np.newaxis] - torres_y[np.newaxis, :]
         distancias = np.sqrt(dx**2 + dy**2)
         distancias = np.maximum(distancias, 0.1)
     
-        # Atenuación base (vectorizada)
         atenuacion_geo = 20 * np.log10(distancias)
         atenuacion_atm = ALPHA * distancias
     
-        # === ATENUACIÓN POR OBSTÁCULOS VECTORIZADA ===
         if self.ciudad.matriz_atenuacion is not None and hasattr(self.ciudad, 'obtener_atenuacion_precalculada_vectorizada'):
-            # Usar versión vectorizada (UNA SOLA LLAMADA)
             atenuacion_obs = self.ciudad.obtener_atenuacion_precalculada_vectorizada(
                 x_pts, y_pts, torres_x, torres_y
             )
         elif self.ciudad.matriz_atenuacion is not None:
-            # Fallback: calcular celda por celda pero pre-convertir índices
             atenuacion_obs = np.zeros((n_puntos, n_torres), dtype=float)
         
-            # Convertir coordenadas a índices de celda (vectorizado)
             i_pts = np.clip((x_pts / self.ciudad.largo * self.ciudad.resolucion).astype(int), 0, self.ciudad.resolucion - 1)
             j_pts = np.clip((y_pts / self.ciudad.ancho * self.ciudad.resolucion).astype(int), 0, self.ciudad.resolucion - 1)
             i_tor = np.clip((torres_x / self.ciudad.largo * self.ciudad.resolucion).astype(int), 0, self.ciudad.resolucion - 1)
             j_tor = np.clip((torres_y / self.ciudad.ancho * self.ciudad.resolucion).astype(int), 0, self.ciudad.resolucion - 1)
         
-            # Obtener índices locales
             idx_global_a_local = self.ciudad.idx_global_a_local
         
             for p in range(n_puntos):
@@ -169,15 +145,12 @@ class AlgoritmoGenetico:
         else:
             atenuacion_obs = 0.0
     
-        # dB por torre
         db_por_torre = torres_pot[np.newaxis, :] - atenuacion_geo - atenuacion_atm - atenuacion_obs
         db_por_torre = np.maximum(db_por_torre, 0)
     
-        # Suma energética
         sonido_lineal = np.sum(10 ** (db_por_torre / 10), axis=1)
         db_total = 10 * np.log10(np.maximum(sonido_lineal, 1e-10))
     
-        # Interferencia
         if n_torres >= 2:
             max_individual = np.max(db_por_torre, axis=1)
             interferencia = db_total < (max_individual - 3)
@@ -276,10 +249,6 @@ class AlgoritmoGenetico:
         return min(penalizacion, 0.3)
     
     def _calcular_cobertura_urbanizada_vectorizado(self, torres, db_total_urbanizado=None):
-        """
-        Calcula el porcentaje de área urbanizada cubierta
-        CONSIDERANDO RUIDO AMBIENTAL (umbral adaptativo por zona)
-        """
         if not torres:
             return 0.0
 
@@ -291,16 +260,12 @@ class AlgoritmoGenetico:
                 cache_urban['x'], cache_urban['y'], torres
             )
 
-        # ===== RUIDO AMBIENTAL: umbral adaptativo por punto =====
         prioridades = cache_urban['prioridades']
         
-        # Factor de ruido: a mayor prioridad (más urbano), más ruido ambiental
         factor_ruido = np.minimum(MAX_RUIDO_DB, prioridades * FACTOR_RUIDO_POR_PRIORIDAD)
         
-        # Umbral efectivo = umbral base + ruido ambiental
         umbral_adaptativo = UMBRAL_DB + factor_ruido
         
-        # Verificar qué puntos están cubiertos con el umbral adaptativo
         cubiertas = db_total_urbanizado >= umbral_adaptativo
         
         suma_prioridades_cubiertas = float(np.sum(cache_urban['prioridades'][cubiertas]))
@@ -312,10 +277,6 @@ class AlgoritmoGenetico:
         return cobertura
 
     def _calcular_cobertura_urbanizada_simple(self, db_total_urbanizado, prioridades_urbanizadas):
-        """
-        Calcula cobertura simple por celdas urbanizadas (sin ponderar prioridades),
-        usando el mismo umbral adaptativo por ruido ambiental.
-        """
         if db_total_urbanizado.size == 0:
             return 0.0
 
@@ -329,11 +290,6 @@ class AlgoritmoGenetico:
         return float(np.sum(cubiertas) / total * 100.0)
     
     def evaluar_fitness(self, individuo):
-        """
-        Calcula la aptitud de un individuo
-        FUNCIÓN MULTIPLICATIVA: prioriza alcanzar cobertura objetivo ANTES de optimizar costo
-        CONSIDERA OBSTÁCULOS durante toda la evolución
-        """
         if not individuo.es_valido(self.presupuesto, self.min_torres, self.max_torres):
             individuo.fitness = 0.0
             individuo.cobertura = 0.0
@@ -363,36 +319,26 @@ class AlgoritmoGenetico:
         area_total = self.ciudad.largo * self.ciudad.ancho
         penalizacion_zona = self._calcular_penalizacion_zona(individuo.torres)
         
-        # Normalizar valores (0-1)
         cobertura_norm = cobertura / 100.0
         solapamiento_norm = min(1.0, solapamiento / (area_total + 1e-10))
         costo_norm = costo / (self.presupuesto + 1e-10)
         
-        # Si excede presupuesto, solución inviable
         if costo_norm > 1.0:
             fitness = 0.0
         else:
-            # Penalización por solapamiento
             penalizacion_solapamiento = 1.0 / (1.0 + 2.0 * solapamiento_norm)
             
-            # Penalización por torres en zonas no prioritarias
             penalizacion_zona_factor = 1.0 - min(penalizacion_zona, 0.2)
             
-            # Objetivo de cobertura (95% de área urbanizada)
             cobertura_objetivo_norm = COBERTURA_OBJETIVO / 100.0
             
             if cobertura_norm < cobertura_objetivo_norm:
-                # AÚN NO ALCANZA LA COBERTURA OBJETIVO
-                # Prioridad absoluta: aumentar cobertura
                 deficit = max(0.01, cobertura_objetivo_norm - cobertura_norm)
                 penalizacion_deficit = 1.0 / (1.0 + 5.0 * deficit)
                 fitness = (cobertura_norm ** 1.5) * penalizacion_solapamiento * penalizacion_zona_factor * penalizacion_deficit
             else:
-                # YA ALCANZÓ LA COBERTURA OBJETIVO
-                # Ahora optimizar costo (secundario)
                 fitness = 1.0 * penalizacion_solapamiento * penalizacion_zona_factor * (1.0 - 0.5 * costo_norm)
         
-        # Escalar fitness para mejor legibilidad
         fitness = fitness * 1000.0
         
         individuo.fitness = max(0.0, fitness)
@@ -424,9 +370,6 @@ class AlgoritmoGenetico:
         return random.uniform(POTENCIA_MIN, potencia_max_factible)
 
     def _potencia_alta_factible(self, costo_actual):
-        """
-        Prioriza potencias altas cuando la cobertura aún está lejos del objetivo.
-        """
         potencia_max_factible = self._potencia_maxima_factible(costo_actual)
         if potencia_max_factible is None:
             return None
@@ -463,7 +406,6 @@ class AlgoritmoGenetico:
             cache_urban['x'], cache_urban['y'], torres
         )
         
-        # Aplicar umbral adaptativo por ruido
         factor_ruido = np.minimum(MAX_RUIDO_DB, cache_urban['prioridades'] * FACTOR_RUIDO_POR_PRIORIDAD)
         umbral_adaptativo = UMBRAL_DB + factor_ruido
         
@@ -507,7 +449,6 @@ class AlgoritmoGenetico:
         return None
 
     def _inyectar_torres_por_deficit(self, individuo, max_iter=None):
-        """NOTA: Esta función está disponible pero NO se usa en evolucionar()"""
         distancia_minima = max(60.0, 0.35 * max(
             self.ciudad.largo / max(self.ciudad.resolucion, 1),
             self.ciudad.ancho / max(self.ciudad.resolucion, 1)
@@ -755,10 +696,6 @@ class AlgoritmoGenetico:
         return nueva_poblacion
     
     def evolucionar(self, poblacion_inicial, generaciones):
-        """
-        Ejecuta el proceso evolutivo completo
-        CONSIDERA OBSTÁCULOS durante toda la evolución
-        """
         poblacion = poblacion_inicial
 
         for ind in poblacion:
@@ -787,18 +724,15 @@ class AlgoritmoGenetico:
             if (gen + 1) % 10 == 0 or gen == 0:
                 print(f"Generación {gen+1}: Mejor fitness = {mejor_fitness:.6f}, Promedio = {promedio_fitness:.6f}")
 
-        # Ordenar población final por fitness
         poblacion_ordenada = sorted([Individuo.copiar(ind) for ind in poblacion],
                                     key=lambda ind: ind.fitness if ind.fitness is not None else 0,
                                     reverse=True)
 
-        # El mejor individuo es el primero de la lista ordenada
         mejor_individuo = poblacion_ordenada[0] if poblacion_ordenada else None
 
         return mejor_individuo, poblacion_ordenada, historial_mejor_fitness, historial_promedio_fitness
 
     def obtener_mejores_unicos(self, poblacion, cantidad=3):
-        """Devuelve los mejores individuos sin repetir genotipos equivalentes."""
         poblacion_ordenada = sorted(
             poblacion,
             key=lambda ind: ind.fitness if ind.fitness is not None else 0,

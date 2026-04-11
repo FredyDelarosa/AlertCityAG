@@ -1,9 +1,6 @@
-# explorar_shapefile.py
-
 import geopandas as gpd
 
-# Cambia por la ruta de tu archivo
-shp_path = "/home/fredy/Descargas/mygeodata/Tuxtla_Gutierrez/entities-POLYGON.shp"
+shp_path = "/home/fredy/Documentos/IA/AlertCity/datos/mygeodata/Tuxtla_Gutierrez/entities-POLYGON.shp"
 
 gdf = gpd.read_file(shp_path)
 

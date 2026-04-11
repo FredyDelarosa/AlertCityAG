@@ -1,6 +1,3 @@
-# individuo.py
-# Representación y operaciones de individuos
-
 import random
 import copy
 import numpy as np
@@ -10,11 +7,6 @@ from config import (
 )
 
 class Individuo:
-    """
-    Representa una configuración de torres (un individuo del AG)
-    Cada individuo tiene un número variable de torres
-    TODAS las coordenadas son RELATIVAS (0 a largo, 0 a ancho)
-    """
     
     def __init__(self, torres=None):
         self.torres = torres if torres is not None else []
@@ -26,12 +18,6 @@ class Individuo:
     
     @staticmethod
     def crear_aleatorio(min_torres, max_torres, ciudad=None, distancia_minima=100):
-        """
-        Crea un individuo con número aleatorio de torres
-        Las torres SOLO se colocan en zonas con calles (prioridad > 0)
-        Las coordenadas son RELATIVAS (0 a ciudad.largo, 0 a ciudad.ancho)
-        """
-        # Favorecer más torres
         r = random.random() ** 0.7
         n_torres = int(min_torres + (max_torres - min_torres) * r)
         n_torres = max(min_torres, min(max_torres, n_torres))
@@ -44,13 +30,11 @@ class Individuo:
             else:
                 valid_positions = []
 
-            # Buscar celdas con prioridad > 0 (en coordenadas RELATIVAS)
             if not valid_positions:
                 resolucion = ciudad.resolucion
                 for i in range(resolucion):
                     for j in range(resolucion):
                         if ciudad.grid_prioridades[i, j] > 0:
-                            # Centro de celda para una muestra espacial más estable
                             x = ((i + 0.5) / resolucion) * ciudad.largo
                             y = ((j + 0.5) / resolucion) * ciudad.ancho
                             valid_positions.append((x, y))
@@ -63,7 +47,6 @@ class Individuo:
                     intentos += 1
                     x, y = random.choice(valid_positions)
                     
-                    # Verificar distancia mínima
                     valida = True
                     for t in torres:
                         distancia = np.sqrt((t['x'] - x)**2 + (t['y'] - y)**2)
@@ -79,7 +62,6 @@ class Individuo:
                         }
                         torres.append(torre)
                 
-                # Llenar restantes conservando la restricción de prioridad > 0
                 while len(torres) < n_torres:
                     x, y = random.choice(valid_positions)
                     torre = {
@@ -91,7 +73,6 @@ class Individuo:
                 
                 return Individuo(torres)
         
-        # Fallback: coordenadas aleatorias
         for _ in range(n_torres):
             torre = {
                 'x': random.uniform(0, LARGO_CIUDAD),

@@ -1,7 +1,3 @@
-# gui.py
-# Interfaz gráfica para AlertCity-GA
-# VERSIÓN FINAL - Tabla de individuos + Exportación CSV + Visualización 3D
-
 import tkinter as tk
 from tkinter import ttk, messagebox, filedialog
 import threading
@@ -24,23 +20,16 @@ from ag import AlgoritmoGenetico
 
 
 class AlertCityGUI:
-    """
-    Interfaz gráfica para AlertCity-GA.
-    Recibe ciudad, modelo y visualizador ya inicializados desde main.py.
-    """
-    
     def __init__(self, root, ciudad, modelo_acustico, visualizador):
         self.root = root
         self.root.title("AlertCity-GA - Optimización de Redes de Alerta Sísmica")
         self.root.geometry("1400x900")
         self.root.configure(bg='#1e1e2e')
         
-        # Componentes inyectados desde main
         self.ciudad = ciudad
         self.modelo = modelo_acustico
         self.visualizador = visualizador
         
-        # Variables de control
         self.ejecutando = False
         self.pausa = False
         self.ag = None
@@ -55,11 +44,9 @@ class AlertCityGUI:
         self._error_msg = None
         self._mapa_colorbar = None
         
-        # Control de actualización
         self._ultima_actualizacion_ui = 0
         self.INTERVALO_ACTUALIZACION = 10
         
-        # Dimensiones reales de la ciudad
         self.largo_ciudad = self.ciudad.largo
         self.ancho_ciudad = self.ciudad.ancho
         
@@ -68,13 +55,9 @@ class AlertCityGUI:
         self._actualizar_info_ciudad()
     
     def _crear_interfaz(self):
-        """Crea la interfaz gráfica"""
-        
-        # Frame principal
         main_frame = tk.Frame(self.root, bg='#1e1e2e')
         main_frame.pack(fill=tk.BOTH, expand=True, padx=10, pady=10)
         
-        # ===== PANEL IZQUIERDO (Parámetros) =====
         left_frame = tk.Frame(main_frame, bg='#2d2d3d', relief=tk.GROOVE, bd=2)
         left_frame.pack(side=tk.LEFT, fill=tk.Y, padx=(0, 10))
         
@@ -100,7 +83,6 @@ class AlertCityGUI:
             entry.pack(fill=tk.X)
             self.entries[key] = entry
         
-        # Botones
         btn_frame = tk.Frame(left_frame, bg='#2d2d3d')
         btn_frame.pack(pady=15)
         
@@ -114,7 +96,6 @@ class AlertCityGUI:
                                      width=20, height=2, state=tk.DISABLED)
         self.btn_detener.pack(pady=5)
         
-        # Resultados
         tk.Label(left_frame, text="📊 RESULTADOS", font=('Arial', 14, 'bold'),
                 bg='#2d2d3d', fg='white').pack(pady=10)
         
@@ -122,7 +103,6 @@ class AlertCityGUI:
                                       bg='#3d3d4d', fg='white', font=('Consolas', 10))
         self.txt_resultados.pack(padx=10, pady=5, fill=tk.X)
         
-        # Botones de exportación
         export_frame = tk.Frame(left_frame, bg='#2d2d3d')
         export_frame.pack(pady=5)
         
@@ -138,7 +118,6 @@ class AlertCityGUI:
                                     bg='#9C27B0', fg='white', width=14, state=tk.DISABLED)
         self.btn_viz_3d.pack(side=tk.LEFT, padx=2)
         
-        # ===== PANEL PRINCIPAL (Pestañas) =====
         content_frame = tk.Frame(main_frame, bg='#1e1e2e')
         content_frame.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=5)
 
@@ -159,7 +138,6 @@ class AlertCityGUI:
         self.notebook.add(tab_torres_en_mapa, text='Torres en Mapa')
         self.notebook.add(tab_tabla_individuos, text='Top 3 Individuos')
 
-        # Figuras existentes
         self.fig_fitness = Figure(figsize=(9, 6), dpi=100, facecolor='#1e1e2e')
         self.ax_fitness = self.fig_fitness.add_subplot(111)
         self.canvas_fitness = FigureCanvasTkAgg(self.fig_fitness, master=tab_evolucion)
@@ -175,7 +153,6 @@ class AlertCityGUI:
         self.canvas_interferencia = FigureCanvasTkAgg(self.fig_interferencia, master=tab_interferencia)
         self.canvas_interferencia.get_tk_widget().pack(fill=tk.BOTH, expand=True)
 
-        # Nuevas figuras
         self.fig_cobertura_sin_torres = Figure(figsize=(9, 6), dpi=100, facecolor='#1e1e2e')
         self.ax_cobertura_sin_torres = self.fig_cobertura_sin_torres.add_subplot(111)
         self.canvas_cobertura_sin_torres = FigureCanvasTkAgg(self.fig_cobertura_sin_torres, master=tab_cobertura_sin_torres)
@@ -186,7 +163,6 @@ class AlertCityGUI:
         self.canvas_torres_mapa = FigureCanvasTkAgg(self.fig_torres_mapa, master=tab_torres_en_mapa)
         self.canvas_torres_mapa.get_tk_widget().pack(fill=tk.BOTH, expand=True)
 
-        # Tabla de individuos (Treeview)
         tabla_frame = tk.Frame(tab_tabla_individuos, bg='#1e1e2e')
         tabla_frame.pack(fill=tk.BOTH, expand=True, padx=5, pady=5)
         
@@ -360,7 +336,7 @@ class AlertCityGUI:
 
         if self.mejor_individuo is None:
             self.txt_resultados.delete(1.0, tk.END)
-            self.txt_resultados.insert(tk.END, f"🔄 Gen: {self.generacion_actual}\n")
+            self.txt_resultados.insert(tk.END, f"Gen: {self.generacion_actual}\n")
             self.txt_resultados.insert(tk.END, "Buscando primera solución válida...\n")
             if self.historial_mejor and self.historial_promedio:
                 self.visualizador.dibujar_evolucion_en_ax(self.ax_fitness, self.historial_mejor,
@@ -373,19 +349,19 @@ class AlertCityGUI:
         pct_presupuesto = (presupuesto_usado / presupuesto_total) * 100 if presupuesto_total > 0 else 0
         
         self.txt_resultados.delete(1.0, tk.END)
-        self.txt_resultados.insert(tk.END, f"🔄 Generación: {self.generacion_actual}\n")
+        self.txt_resultados.insert(tk.END, f"Generación: {self.generacion_actual}\n")
         self.txt_resultados.insert(tk.END, "─"*35 + "\n")
-        self.txt_resultados.insert(tk.END, f"📡 Torres: {self.mejor_individuo.obtener_n_torres()}\n")
-        self.txt_resultados.insert(tk.END, f"📊 Cobertura: {self.mejor_individuo.cobertura:.2f}%\n")
+        self.txt_resultados.insert(tk.END, f"Torres: {self.mejor_individuo.obtener_n_torres()}\n")
+        self.txt_resultados.insert(tk.END, f"Cobertura: {self.mejor_individuo.cobertura:.2f}%\n")
         if hasattr(self.mejor_individuo, 'cobertura_simple') and self.mejor_individuo.cobertura_simple:
-            self.txt_resultados.insert(tk.END, f"📊 Cob. simple: {self.mejor_individuo.cobertura_simple:.2f}%\n")
-        self.txt_resultados.insert(tk.END, f"💰 Costo: ${presupuesto_usado:,.0f}\n")
-        self.txt_resultados.insert(tk.END, f"💵 Presupuesto usado: {pct_presupuesto:.1f}%\n")
-        self.txt_resultados.insert(tk.END, f"🎯 Fitness: {self.mejor_individuo.fitness:.4f}\n")
+            self.txt_resultados.insert(tk.END, f"Cob. simple: {self.mejor_individuo.cobertura_simple:.2f}%\n")
+        self.txt_resultados.insert(tk.END, f"Costo: ${presupuesto_usado:,.0f}\n")
+        self.txt_resultados.insert(tk.END, f"Presupuesto usado: {pct_presupuesto:.1f}%\n")
+        self.txt_resultados.insert(tk.END, f"Fitness: {self.mejor_individuo.fitness:.4f}\n")
         
         if self.mejor_individuo.torres:
             pot_prom = np.mean([t['potencia'] for t in self.mejor_individuo.torres])
-            self.txt_resultados.insert(tk.END, f"📢 Potencia prom: {pot_prom:.1f} dB\n")
+            self.txt_resultados.insert(tk.END, f"Potencia prom: {pot_prom:.1f} dB\n")
 
         if self.historial_mejor and self.historial_promedio:
             self.visualizador.dibujar_evolucion_en_ax(self.ax_fitness, self.historial_mejor,
@@ -560,18 +536,18 @@ class AlertCityGUI:
     
     def _mostrar_final(self):
         self.txt_resultados.delete(1.0, tk.END)
-        self.txt_resultados.insert(tk.END, "✅ FINALIZADO\n")
+        self.txt_resultados.insert(tk.END, "FINALIZADO\n")
         self.txt_resultados.insert(tk.END, "="*35 + "\n")
         if self.mejor_individuo:
             presupuesto_total = float(self.entries['presupuesto'].get())
             pct_presupuesto = (self.mejor_individuo.costo / presupuesto_total) * 100
-            self.txt_resultados.insert(tk.END, f"🎯 Fitness: {self.mejor_individuo.fitness:.4f}\n")
-            self.txt_resultados.insert(tk.END, f"📡 Torres: {self.mejor_individuo.obtener_n_torres()}\n")
-            self.txt_resultados.insert(tk.END, f"📊 Cobertura: {self.mejor_individuo.cobertura:.2f}%\n")
+            self.txt_resultados.insert(tk.END, f"Fitness: {self.mejor_individuo.fitness:.4f}\n")
+            self.txt_resultados.insert(tk.END, f"Torres: {self.mejor_individuo.obtener_n_torres()}\n")
+            self.txt_resultados.insert(tk.END, f"Cobertura: {self.mejor_individuo.cobertura:.2f}%\n")
             if hasattr(self.mejor_individuo, 'cobertura_simple') and self.mejor_individuo.cobertura_simple:
-                self.txt_resultados.insert(tk.END, f"📊 Cob. simple: {self.mejor_individuo.cobertura_simple:.2f}%\n")
-            self.txt_resultados.insert(tk.END, f"💰 Costo: ${self.mejor_individuo.costo:,.0f}\n")
-            self.txt_resultados.insert(tk.END, f"💵 Presupuesto usado: {pct_presupuesto:.1f}%\n")
+                self.txt_resultados.insert(tk.END, f"Cob. simple: {self.mejor_individuo.cobertura_simple:.2f}%\n")
+            self.txt_resultados.insert(tk.END, f"Costo: ${self.mejor_individuo.costo:,.0f}\n")
+            self.txt_resultados.insert(tk.END, f"Presupuesto usado: {pct_presupuesto:.1f}%\n")
             self._renderizar_graficas_finales()
         else:
             self.txt_resultados.insert(tk.END, "No se encontró solución válida.\n")
@@ -641,7 +617,7 @@ class AlertCityGUI:
         self.btn_viz_3d.config(state=tk.DISABLED)
 
         self.txt_resultados.delete(1.0, tk.END)
-        self.txt_resultados.insert(tk.END, "▶ Iniciando optimización...\n")
+        self.txt_resultados.insert(tk.END, "Iniciando optimización...\n")
         self.txt_resultados.insert(tk.END, f"Presupuesto: ${params['presupuesto']:,.0f}\n")
         self.txt_resultados.insert(tk.END, f"Generaciones: {self.max_generaciones}\n")
         self.txt_resultados.insert(tk.END, "Preparando población inicial...\n")
@@ -657,10 +633,9 @@ class AlertCityGUI:
     
     def detener(self):
         self.ejecutando = False
-        self.txt_resultados.insert(tk.END, "\n⏹ Detenido por usuario\n")
+        self.txt_resultados.insert(tk.END, "\nDetenido por usuario\n")
     
     def generar_viz_3d(self):
-        """Genera y abre las visualizaciones 3D en el navegador"""
         if not self.mejor_individuo:
             messagebox.showwarning("Sin datos", "No hay resultados para visualizar.")
             return
@@ -669,7 +644,7 @@ class AlertCityGUI:
             from visualizacion_3d_correcta import generar_visualizacion_3d, generar_comparativa_3d
             from individuo import Individuo
             
-            self.txt_resultados.insert(tk.END, "\n🌐 Generando visualización 3D...\n")
+            self.txt_resultados.insert(tk.END, "\nGenerando visualización 3D...\n")
             self.root.update()
             
             min_torres = int(self.entries['min_torres'].get())
@@ -679,22 +654,20 @@ class AlertCityGUI:
             
             ind_aleatorio = Individuo.crear_aleatorio(min_torres, max_torres, self.ciudad)
             
-            # Generar comparativa 3D
             generar_comparativa_3d(self.ciudad, self.modelo, ind_aleatorio.torres, self.mejor_individuo.torres)
             
-            # Generar visualización 3D completa
             generar_visualizacion_3d(
                 self.ciudad, self.modelo, self.mejor_individuo.torres,
                 titulo=f"Red Óptima AG - Tuxtla Gutiérrez ({self.mejor_individuo.cobertura:.1f}% cobertura, {self.mejor_individuo.obtener_n_torres()} torres)"
             )
             
-            self.txt_resultados.insert(tk.END, "✅ Visualizaciones 3D generadas.\n")
+            self.txt_resultados.insert(tk.END, "Visualizaciones 3D generadas.\n")
             webbrowser.open('alertcity_comparativa_3d.html')
             webbrowser.open('alertcity_3d.html')
             messagebox.showinfo("Visualizaciones 3D", 
-                            "✅ Archivos generados:\n\n"
-                            "• alertcity_comparativa_3d.html\n"
-                            "• alertcity_3d.html\n\n"
+                            "Archivos generados:\n\n"
+                            "alertcity_comparativa_3d.html\n"
+                            "alertcity_3d.html\n\n"
                             "Se abrirán en tu navegador.")
         except Exception as e:
             messagebox.showerror("Error", f"No se pudo generar:\n{str(e)}")

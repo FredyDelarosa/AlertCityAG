@@ -1,6 +1,3 @@
-# visualizacion.py
-# Visualización de resultados - VERSIÓN COMPLETA CON NUEVAS FUNCIONALIDADES
-
 import matplotlib.pyplot as plt
 import numpy as np
 from pathlib import Path
@@ -8,11 +5,6 @@ from matplotlib.colors import ListedColormap
 from config import UMBRAL_DB, ALPHA, FACTOR_RUIDO_POR_PRIORIDAD, MAX_RUIDO_DB
 
 class Visualizador:
-    """
-    Genera las visualizaciones del sistema
-    Incluye representación del ruido ambiental
-    """
-    
     def __init__(self, modelo_acustico, ciudad):
         self.modelo = modelo_acustico
         self.ciudad = ciudad
@@ -66,7 +58,6 @@ class Visualizador:
         return max(100.0, r_max)
 
     def _calcular_factor_ruido(self, prioridad):
-        """Calcula el factor de ruido (dB extra) para una prioridad dada"""
         return min(MAX_RUIDO_DB, prioridad * FACTOR_RUIDO_POR_PRIORIDAD)
 
     def dibujar_evolucion_en_ax(self, ax, historial_mejor, historial_promedio, tema_oscuro=False):
@@ -154,7 +145,6 @@ class Visualizador:
                        extent=[self.x_min, self.x_max, self.y_min, self.y_max],
                        cmap='RdYlGn', alpha=0.55, vmin=50, vmax=90, zorder=2)
 
-        # Calcular máscara de urbanización
         mascara_urbanizada = np.zeros_like(sonido_total, dtype=bool)
         for i, x_real in enumerate(x_vals):
             for j, y_real in enumerate(y_vals):
@@ -162,7 +152,6 @@ class Visualizador:
                 y_rel = y_real - self.y_min
                 mascara_urbanizada[i, j] = self.ciudad.obtener_prioridad_en_punto(x_rel, y_rel) > 0
 
-        # Calcular umbral adaptativo por ruido
         umbral_adaptativo = np.full_like(sonido_total, UMBRAL_DB)
         for i, x_real in enumerate(x_vals):
             for j, y_real in enumerate(y_vals):
@@ -171,7 +160,6 @@ class Visualizador:
                 prioridad = self.ciudad.obtener_prioridad_en_punto(x_rel, y_rel)
                 umbral_adaptativo[i, j] = UMBRAL_DB + self._calcular_factor_ruido(prioridad)
 
-        # Mostrar cobertura con umbral adaptativo
         estado_cobertura = np.full_like(sonido_total, np.nan, dtype=float)
         estado_cobertura[mascara_urbanizada & (sonido_total < umbral_adaptativo)] = 0.0
         estado_cobertura[mascara_urbanizada & (sonido_total >= umbral_adaptativo)] = 1.0
@@ -189,7 +177,6 @@ class Visualizador:
             zorder=2.2
         )
 
-        # Contorno del umbral base (70 dB) como referencia
         ax.contour(
             x_vals,
             y_vals,
@@ -307,9 +294,6 @@ class Visualizador:
         print("  Diagrama completado")
 
     def dibujar_mapa_cobertura_sin_torres(self, ax, torres, tema_oscuro=False):
-        """
-        Dibuja SOLO el mapa de cobertura acústica (heatmap) sin marcar las torres.
-        """
         ax.clear()
         
         torres_reales = []
@@ -322,7 +306,6 @@ class Visualizador:
                 'potencia': torre['potencia']
             })
         
-        # Dibujar calles de fondo
         if hasattr(self.ciudad, 'gdf_calles'):
             for _, row in self.ciudad.gdf_calles.iterrows():
                 if row.geometry and hasattr(row.geometry, 'xy'):
@@ -380,12 +363,8 @@ class Visualizador:
         self._aplicar_estilo_ax(ax, tema_oscuro=tema_oscuro)
     
     def dibujar_mapa_torres_sobre_calles(self, ax, torres, tema_oscuro=False):
-        """
-        Dibuja el mapa real de calles con la ubicación de las torres.
-        """
         ax.clear()
         
-        # Dibujar calles
         if hasattr(self.ciudad, 'gdf_calles'):
             for _, row in self.ciudad.gdf_calles.iterrows():
                 if row.geometry and hasattr(row.geometry, 'xy'):
@@ -395,18 +374,15 @@ class Visualizador:
                     except:
                         pass
         
-        # Dibujar manzanas (opcional)
         if hasattr(self.ciudad, 'gdf_manzanas') and self.ciudad.gdf_manzanas is not None:
             self.ciudad.gdf_manzanas.boundary.plot(ax=ax, color='#444444', linewidth=0.3, alpha=0.4, zorder=1)
         
-        # Dibujar torres
         torres_reales = []
         for torre in torres:
             x_real = self.x_min + torre['x']
             y_real = self.y_min + torre['y']
             torres_reales.append((x_real, y_real, torre['potencia']))
         
-        # Colorear torres según potencia
         if torres_reales:
             potencias = [t[2] for t in torres_reales]
             norm = plt.Normalize(min(potencias), max(potencias))
@@ -422,7 +398,6 @@ class Visualizador:
                            bbox=dict(boxstyle='circle', facecolor=color, alpha=0.9, edgecolor='white'), 
                            zorder=4)
             
-            # Agregar colorbar de potencia
             sm = plt.cm.ScalarMappable(cmap=cmap, norm=norm)
             sm.set_array([])
             cbar = ax.figure.colorbar(sm, ax=ax, shrink=0.7)
@@ -444,9 +419,6 @@ class Visualizador:
         self._aplicar_estilo_ax(ax, tema_oscuro=tema_oscuro)
     
     def obtener_texto_tabla_individuos(self, individuos):
-        """
-        Retorna el texto formateado de la tabla de los mejores individuos.
-        """
         lineas = []
         lineas.append("=" * 80)
         lineas.append("COMPARATIVA DE LOS MEJORES TRES INDIVIDUOS")
@@ -503,10 +475,10 @@ class Visualizador:
                 cobertura_urbanizada, _, _ = self.modelo.calcular_cobertura_y_solapamiento(torres, self.ciudad)
 
             self.mejor_cobertura = cobertura_urbanizada
-            print(f"  ★ Cobertura sobre área urbanizada: {cobertura_urbanizada:.2f}% ★")
+            print(f"  Cobertura sobre área urbanizada: {cobertura_urbanizada:.2f}% ★")
             if cobertura_urbanizada_simple is not None:
                 print(f"  Cobertura urbanizada simple (sin ponderar): {cobertura_urbanizada_simple:.2f}%")
-            print(f"  ★ Ruido ambiental: hasta {MAX_RUIDO_DB:.0f} dB extra en zonas urbanas ★")
+            print(f"  Ruido ambiental: hasta {MAX_RUIDO_DB:.0f} dB extra en zonas urbanas ★")
         except Exception as e:
             print(f"  Error calculando cobertura: {e}")
             self.mejor_cobertura = 0

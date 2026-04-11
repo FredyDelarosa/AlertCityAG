@@ -1,7 +1,3 @@
-# main.py
-# Punto de entrada principal - Versión con SHAPEFILE REAL + POIs + Densidad + Ruido + Obstáculos
-# INCLUYE GENERACIÓN AUTOMÁTICA DE VISUALIZACIÓN 3D AL FINALIZAR
-
 import random
 import numpy as np
 import importlib.util
@@ -33,8 +29,8 @@ from visualizacion import Visualizador
 USE_FIXED_SEED = False
 FIXED_SEED = 42
 
-RUTA_CALLES = "/home/fredy/Descargas/mygeodata/Tuxtla_Gutierrez/entities-LINESTRING.shp"
-RUTA_MANZANAS = "/home/fredy/Descargas/mygeodata/Tuxtla_Gutierrez/entities-MULTILINESTRING.shp"
+RUTA_CALLES = "/home/fredy/Documentos/IA/AlertCity/datos/mygeodata/Tuxtla_Gutierrez/entities-LINESTRING.shp"
+RUTA_MANZANAS = "/home/fredy/Documentos/IA/AlertCity/datos/mygeodata/Tuxtla_Gutierrez/entities-MULTILINESTRING.shp"
 RUTA_POIS = "/home/fredy/Documentos/IA/AlertCity/datos/pois_tuxtla_utm.csv"
 RUTA_DENSIDAD = "/home/fredy/Documentos/IA/AlertCity/datos/densidad_tuxtla_ageb.shp"
 RUTA_MATRIZ_OBSTACULOS = "/home/fredy/Documentos/IA/AlertCity/datos/matriz_atenuacion_tuxtla.npz"
@@ -53,9 +49,6 @@ def configurar_semilla():
 
 
 def calcular_cobertura_con_obstaculos(ciudad, modelo, torres):
-    """
-    Calcula la cobertura considerando obstáculos (edificios)
-    """
     resolucion = ciudad.resolucion
     x_vals = np.linspace(0, ciudad.largo, resolucion)
     y_vals = np.linspace(0, ciudad.ancho, resolucion)
@@ -116,9 +109,9 @@ def generar_visualizacion_3d_resultado(ciudad, modelo_acustico, mejor_individuo,
             titulo=f"Red Óptima AG - Tuxtla Gutiérrez ({cobertura:.1f}% cobertura, {n_torres} torres)"
         )
         
-        print("\n✅ Visualizaciones 3D generadas:")
-        print("   📁 alertcity_comparativa_3d.html")
-        print("   📁 alertcity_3d.html")
+        print("\nVisualizaciones 3D generadas:")
+        print("   alertcity_comparativa_3d.html")
+        print("   alertcity_3d.html")
         return True
     except Exception as e:
         print(f"\n⚠ No se pudo generar: {e}")
@@ -144,14 +137,12 @@ def main():
         print(f"ERROR: No se encuentra el shapefile en: {RUTA_CALLES}")
         return
     
-    # Verificar matriz de obstáculos
     if os.path.exists(RUTA_MATRIZ_OBSTACULOS):
-        print(f"✓ Matriz de obstáculos encontrada: {RUTA_MATRIZ_OBSTACULOS}")
+        print(f"Matriz de obstáculos encontrada: {RUTA_MATRIZ_OBSTACULOS}")
     else:
-        print(f"⚠ ADVERTENCIA: No se encontró {RUTA_MATRIZ_OBSTACULOS}")
+        print(f"ADVERTENCIA: No se encontró {RUTA_MATRIZ_OBSTACULOS}")
         print("  La evolución se ejecutará SIN atenuación por obstáculos.\n")
     
-    # Cargar ciudad con todos los componentes
     if os.path.exists(RUTA_MANZANAS):
         ciudad = CiudadReal(RUTA_CALLES, RUTA_MANZANAS, RUTA_POIS, RUTA_DENSIDAD, ruta_matriz=RUTA_MATRIZ_OBSTACULOS)
     else:
@@ -166,7 +157,7 @@ def main():
     max_torres = int(presupuesto / costo_torre_min)
     min_torres = min(min_torres, max_torres)
     
-    print(f"\n  Dimensiones ciudad real: {ciudad.largo:.0f} m × {ciudad.ancho:.0f} m")
+    print(f"\Dimensiones ciudad real: {ciudad.largo:.0f} m × {ciudad.ancho:.0f} m")
     print(f"  Máximo de torres (según presupuesto): {max_torres}")
     print(f"  Rango de torres: {min_torres} - {max_torres}")
     
@@ -205,14 +196,13 @@ def main():
     
     print("\nMEJOR CONFIGURACIÓN ENCONTRADA:")
     print(f"  Número de torres: {mejor_individuo.obtener_n_torres()}")
-    print(f"  ★ COBERTURA (ÁREA URBANIZADA, CON OBSTÁCULOS): {cobertura_urbanizada:.2f}% ★")
+    print(f"  COBERTURA (ÁREA URBANIZADA, CON OBSTÁCULOS): {cobertura_urbanizada:.2f}% ★")
     print(f"  Cobertura urbanizada simple (sin ponderar): {cobertura_urbanizada_simple:.2f}%")
     print(f"  Solapamiento: {mejor_individuo.solapamiento:.2f} m²")
     print(f"  Costo total: ${mejor_individuo.costo:,.2f}")
     print(f"  Presupuesto utilizado: {mejor_individuo.costo / presupuesto * 100:.1f}%")
     print(f"  Aptitud: {mejor_individuo.fitness:.4f}")
     
-    # Diagnóstico rápido
     print("\n--- DIAGNÓSTICO ---")
     potencias = [t['potencia'] for t in mejor_individuo.torres]
     print(f"  Potencia promedio: {np.mean(potencias):.1f} dB")
@@ -229,7 +219,6 @@ def main():
 
 
 if __name__ == "__main__":
-    # Si se pasa --gui como argumento, inicia la interfaz gráfica
     if len(sys.argv) > 1 and sys.argv[1] == "--gui":
         configurar_semilla()
         
@@ -240,9 +229,9 @@ if __name__ == "__main__":
             sys.exit(1)
         
         if os.path.exists(RUTA_MATRIZ_OBSTACULOS):
-            print(f"✓ Matriz de obstáculos encontrada: {RUTA_MATRIZ_OBSTACULOS}")
+            print(f"Matriz de obstáculos encontrada: {RUTA_MATRIZ_OBSTACULOS}")
         else:
-            print(f"⚠ ADVERTENCIA: No se encontró {RUTA_MATRIZ_OBSTACULOS}")
+            print(f"ADVERTENCIA: No se encontró {RUTA_MATRIZ_OBSTACULOS}")
         
         if os.path.exists(RUTA_MANZANAS):
             ciudad = CiudadReal(RUTA_CALLES, RUTA_MANZANAS, RUTA_POIS, RUTA_DENSIDAD, ruta_matriz=RUTA_MATRIZ_OBSTACULOS)
@@ -255,6 +244,5 @@ if __name__ == "__main__":
         from gui import iniciar_gui
         iniciar_gui(ciudad, modelo_acustico, visualizador)
     else:
-        # Modo consola (comportamiento original)
         configurar_semilla()
         main()

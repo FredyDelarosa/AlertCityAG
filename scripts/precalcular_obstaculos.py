@@ -1,16 +1,3 @@
-#!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-"""
-Script independiente para precalcular la matriz de atenuación por obstáculos.
-Solo necesita ejecutarse UNA VEZ (o cuando cambien los shapefiles).
-
-Uso:
-    python3 precalcular_obstaculos.py
-
-Genera:
-    matriz_atenuacion_tuxtla.npz
-"""
-
 import os
 import sys
 import time
@@ -19,11 +6,10 @@ import geopandas as gpd
 from shapely.geometry import LineString, box
 import pandas as pd
 
-# ===== CONFIGURACIÓN =====
 GRID_RESOLUCION = 50
 
-RUTA_CALLES = "/home/fredy/Descargas/mygeodata/Tuxtla_Gutierrez/entities-LINESTRING.shp"
-RUTA_MANZANAS = "/home/fredy/Descargas/mygeodata/Tuxtla_Gutierrez/entities-MULTILINESTRING.shp"
+RUTA_CALLES = "/home/fredy/Documentos/IA/AlertCity/mygeodata/Tuxtla_Gutierrez/entities-LINESTRING.shp"
+RUTA_MANZANAS = "/home/fredy/Documentos/IA/AlertCity/mygeodata/Tuxtla_Gutierrez/entities-MULTILINESTRING.shp"
 RUTA_POIS = "/home/fredy/Documentos/IA/AlertCity/datos/pois_tuxtla_utm.csv"
 RUTA_DENSIDAD = "/home/fredy/Documentos/IA/AlertCity/datos/densidad_tuxtla_ageb.shp"
 
@@ -31,17 +17,12 @@ ARCHIVO_SALIDA = "datos/matriz_atenuacion_tuxtla.npz"
 
 
 class PrecalculadorObstaculos:
-    """
-    Clase específica para precalcular la matriz de atenuación por obstáculos.
-    No hereda de CiudadReal para mantener independencia.
-    """
-    
+
     def __init__(self, shp_calles, shp_manzanas=None, pois_path=None, densidad_path=None):
         print("=" * 60)
         print("PRECALCULADOR DE MATRIZ DE ATENUACIÓN POR OBSTÁCULOS")
         print("=" * 60)
         
-        # Cargar shapefiles
         print(f"\nCargando shapefile de calles: {shp_calles}")
         self.gdf_calles = gpd.read_file(shp_calles)
         print(f"  Calles cargadas: {len(self.gdf_calles)}")
@@ -54,7 +35,6 @@ class PrecalculadorObstaculos:
         else:
             print("  No se encontró shapefile de manzanas.")
         
-        # Obtener bounds
         self.bounds = self.gdf_calles.total_bounds
         self.minx, self.miny, self.maxx, self.maxy = self.bounds
         self.largo = self.maxx - self.minx
@@ -66,7 +46,6 @@ class PrecalculadorObstaculos:
         
         self.resolucion = GRID_RESOLUCION
         
-        # Cargar POIs y densidad para calcular grid de prioridades
         self.pois = []
         self._cargar_pois(pois_path)
         
@@ -74,7 +53,6 @@ class PrecalculadorObstaculos:
         self.densidad_col = None
         self._cargar_densidad(densidad_path)
         
-        # Crear grid de prioridades (para saber qué celdas son urbanas)
         print("\nCreando grid de prioridades...")
         self.grid_prioridades = np.zeros((self.resolucion, self.resolucion))
         self._crear_grid_prioridades()
@@ -85,7 +63,6 @@ class PrecalculadorObstaculos:
         n_urbanas = np.sum(self.grid_prioridades > 0)
         print(f"  Celdas urbanizadas: {n_urbanas} de {self.resolucion**2}")
         
-        # Estructuras para la matriz
         self.matriz_atenuacion = None
         self.idx_global_a_local = None
         self.indices_urbanos = None
@@ -187,7 +164,6 @@ class PrecalculadorObstaculos:
             self.grid_prioridades = np.clip((self.grid_prioridades / max_val) * 10, 0, 10)
     
     def _atenuacion_entre_puntos(self, x1, y1, x2, y2, atenuacion_por_obstaculo=1.0):
-        """Calcula atenuación geométrica por edificios entre dos puntos."""
         if self.gdf_manzanas is None or self.gdf_manzanas.empty:
             return 0.0
         
@@ -207,10 +183,8 @@ class PrecalculadorObstaculos:
             return 0.0
     
     def precalcular(self):
-        """Ejecuta el precalculo completo y guarda el resultado."""
         start_time = time.time()
         
-        # Identificar celdas urbanizadas
         mascara_urbana = self.grid_prioridades > 0
         self.indices_urbanos = np.argwhere(mascara_urbana)
         n_urbanos = len(self.indices_urbanos)
@@ -218,16 +192,13 @@ class PrecalculadorObstaculos:
         print(f"\nCeldas urbanizadas: {n_urbanos} de {self.resolucion**2}")
         print(f"Pares a calcular: {n_urbanos * n_urbanos:,}")
         
-        # Mapeo global -> local
         self.idx_global_a_local = -np.ones((self.resolucion, self.resolucion), dtype=int)
         for idx_local, (i, j) in enumerate(self.indices_urbanos):
             self.idx_global_a_local[i, j] = idx_local
         
-        # Coordenadas
         x_vals = np.linspace(0, self.largo, self.resolucion)
         y_vals = np.linspace(0, self.ancho, self.resolucion)
         
-        # Matriz
         self.matriz_atenuacion = np.zeros((n_urbanos, n_urbanos), dtype=np.float32)
         cache_local = {}
         
@@ -257,14 +228,13 @@ class PrecalculadorObstaculos:
                 print(f"  Progreso: {idx1+1}/{n_urbanos} filas ({pct:.1f}%) - {elapsed:.1f}s")
         
         elapsed = time.time() - start_time
-        print(f"\n✓ Matriz completada en {elapsed:.1f} segundos")
+        print(f"\nMatriz completada en {elapsed:.1f} segundos")
         print(f"  Caché: {len(cache_local)} pares únicos")
         print(f"  Dimensiones: {n_urbanos}x{n_urbanos}")
         
         return True
     
     def guardar(self, ruta_archivo):
-        """Guarda la matriz y metadatos en archivo .npz"""
         print(f"\nGuardando en: {ruta_archivo}")
         
         np.savez_compressed(
@@ -282,7 +252,7 @@ class PrecalculadorObstaculos:
         )
         
         tamaño_mb = os.path.getsize(ruta_archivo) / 1024 / 1024
-        print(f"  Archivo guardado: {tamaño_mb:.1f} MB")
+        print(f"Archivo guardado: {tamaño_mb:.1f} MB")
         return True
 
 
@@ -292,13 +262,11 @@ def main():
     print("Tuxtla Gutiérrez, Chiapas")
     print("=" * 60)
     
-    # Verificar que existen los archivos
     if not os.path.exists(RUTA_CALLES):
         print(f"\nERROR: No se encuentra el shapefile de calles:")
         print(f"  {RUTA_CALLES}")
         sys.exit(1)
     
-    # Crear precalculador
     precalc = PrecalculadorObstaculos(
         RUTA_CALLES, 
         RUTA_MANZANAS, 
@@ -306,18 +274,14 @@ def main():
         RUTA_DENSIDAD
     )
     
-    # Ejecutar precalculo
     precalc.precalcular()
     
-    # Guardar resultado
     precalc.guardar(ARCHIVO_SALIDA)
     
     print("\n" + "=" * 60)
     print("¡PRECÁLCULO COMPLETADO EXITOSAMENTE!")
     print(f"Archivo generado: {ARCHIVO_SALIDA}")
     print("=" * 60)
-    print("\nAhora puedes ejecutar main.py y la matriz se cargará automáticamente.")
-
 
 if __name__ == "__main__":
     main()

@@ -1,12 +1,8 @@
-# visualizacion_3d_correcta.py
-# Visualización 3D interactiva - VERSIÓN FINAL CORREGIDA
-
 import numpy as np
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 import random
 from config import UMBRAL_DB, ALPHA, COSTO_BASE_TORRE, COSTO_POR_DB
-
 
 class Visualizador3DReal:
     
@@ -29,12 +25,8 @@ class Visualizador3DReal:
         else: return '#ff4444'
     
     def crear_visualizacion_3d(self, torres, titulo="Red de Alerta Sísmica - Tuxtla Gutiérrez"):
-        """
-        Crea una visualización 3D con calles, manzanas, cobertura y torres
-        """
         fig = go.Figure()
         
-        # ===== 1. CALLES =====
         if hasattr(self.ciudad, 'gdf_calles'):
             print("  Extrayendo calles...")
             calles = list(self.ciudad.gdf_calles.iterrows())
@@ -80,9 +72,8 @@ class Visualizador3DReal:
                     except:
                         pass
             
-            print(f"    ✓ {calles_dibujadas} calles dibujadas en 3D")
+            print(f"    {calles_dibujadas} calles dibujadas en 3D")
         
-        # ===== 2. MANZANAS =====
         if hasattr(self.ciudad, 'gdf_manzanas') and self.ciudad.gdf_manzanas is not None:
             print("  Extrayendo manzanas...")
             manzanas = list(self.ciudad.gdf_manzanas.iterrows())
@@ -126,9 +117,8 @@ class Visualizador3DReal:
                                     manzanas_dibujadas += 1
                     except:
                         pass
-            print(f"    ✓ {manzanas_dibujadas} manzanas dibujadas")
+            print(f"    {manzanas_dibujadas} manzanas dibujadas")
         
-        # ===== 3. POIs =====
         if hasattr(self.ciudad, 'pois') and self.ciudad.pois:
             print("  Marcando zonas prioritarias...")
             pois_x = [p['x'] for p in self.ciudad.pois]
@@ -147,7 +137,6 @@ class Visualizador3DReal:
                 hovertemplate='<b>%{text}</b><br>X: %{x:.0f}<br>Y: %{y:.0f}<extra></extra>'
             ))
         
-        # ===== 4. COBERTURA =====
         print("  Calculando superficie de cobertura...")
         cobertura_real, _, sonido_db = self.modelo.calcular_cobertura_y_solapamiento(torres, self.ciudad)
         
@@ -180,9 +169,8 @@ class Visualizador3DReal:
                 ),
                 hovertemplate='<b>Cobertura</b><br>X: %{x:.0f}<br>Y: %{y:.0f}<br>Sonido: %{surfacecolor:.1f} dB<extra></extra>'
             ))
-            print("  ✓ Superficie de cobertura generada")
+            print("  Superficie de cobertura generada")
         
-        # ===== 5. TORRES =====
         print("  Dibujando torres...")
         primera_por_grupo = {grupo: True for grupo in ['Alta (≥110 dB)', 'Media-Alta (100-109 dB)', 
                                                        'Media (90-99 dB)', 'Media-Baja (80-89 dB)', 'Baja (<80 dB)']}
@@ -223,7 +211,6 @@ class Visualizador3DReal:
                 hoverinfo='skip'
             ))
         
-        # ===== 6. CONFIGURAR LAYOUT =====
         costo_total = sum(COSTO_BASE_TORRE + t['potencia']*COSTO_POR_DB for t in torres)
         
         fig.update_layout(
@@ -258,13 +245,10 @@ class Visualizador3DReal:
             )
         )
         
-        print("  ✓ Visualización 3D completada")
+        print("  Visualización 3D completada")
         return fig
     
     def crear_comparativa_3d(self, torres_ini, torres_fin):
-        """
-        Comparativa lado a lado
-        """
         fig = make_subplots(
             rows=1, cols=2,
             subplot_titles=(
@@ -348,11 +332,9 @@ class Visualizador3DReal:
     
     def guardar_html(self, fig, nombre):
         fig.write_html(nombre)
-        print(f"✅ Guardado: {nombre}")
+        print(f"Guardado: {nombre}")
         return nombre
 
-
-# ===== FUNCIONES PÚBLICAS =====
 
 def generar_visualizacion_3d(ciudad, modelo, torres, titulo="Red de Alerta Sísmica"):
     viz = Visualizador3DReal(ciudad, modelo)

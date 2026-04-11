@@ -1,7 +1,3 @@
-# ciudad_real.py
-# Carga del shapefile de calles de Tuxtla Gutiérrez
-# VERSIÓN LIGERA: Carga matriz precalculada desde archivo
-
 import geopandas as gpd
 import numpy as np
 import matplotlib.pyplot as plt
@@ -11,23 +7,9 @@ from shapely.geometry import box
 from config import GRID_RESOLUCION, PRIORIDAD_MINIMA_TORRE, PERCENTIL_ZONA_INTERES
 
 class CiudadReal:
-    """
-    Representa la ciudad real de Tuxtla Gutiérrez cargada desde shapefile de calles.
-    La matriz de atenuación por obstáculos se carga desde archivo .npz precalculado.
-    """
     
     def __init__(self, shp_path_calles, shp_path_manzanas=None, pois_path=None, 
                  densidad_path=None, ruta_matriz=None):
-        """
-        Constructor de CiudadReal.
-        
-        Parámetros:
-            shp_path_calles: Ruta al shapefile de calles (obligatorio)
-            shp_path_manzanas: Ruta al shapefile de manzanas (opcional)
-            pois_path: Ruta al CSV de POIs (opcional)
-            densidad_path: Ruta al shapefile de densidad (opcional)
-            ruta_matriz: Ruta al archivo .npz con matriz precalculada (opcional)
-        """
         print(f"Cargando shapefile de calles: {shp_path_calles}")
         self.gdf_calles = gpd.read_file(shp_path_calles)
         print(f"  Calles cargadas: {len(self.gdf_calles)}")
@@ -60,7 +42,6 @@ class CiudadReal:
         self._integrar_densidad_en_prioridades()
         self._normalizar_prioridades()
         
-        # Cargar matriz de atenuación precalculada (si se proporcionó ruta)
         self.matriz_atenuacion = None
         self.idx_global_a_local = None
         self.indices_urbanos = None
@@ -71,25 +52,22 @@ class CiudadReal:
             if os.path.exists(ruta_matriz):
                 self._cargar_matriz_precalculada(ruta_matriz)
             else:
-                print(f"\n⚠ ADVERTENCIA: No se encontró {ruta_matriz}")
-                print("  Ejecuta primero: python3 precalcular_obstaculos.py")
+                print(f"\nADVERTENCIA: No se encontró {ruta_matriz}")
                 print("  La evolución se ejecutará SIN atenuación por obstáculos.\n")
         else:
-            print("\n⚠ ADVERTENCIA: No se proporcionó ruta de matriz de obstáculos.")
+            print("\nADVERTENCIA: No se proporcionó ruta de matriz de obstáculos.")
             print("  La evolución se ejecutará SIN atenuación por obstáculos.\n")
     
     def _cargar_matriz_precalculada(self, ruta_matriz):
-        """Carga la matriz precalculada desde archivo .npz"""
         try:
             datos = np.load(ruta_matriz)
             
-            # Verificar compatibilidad
             if datos['resolucion'] != self.resolucion:
-                print(f"  ⚠ Resolución incompatible: archivo={datos['resolucion']}, actual={self.resolucion}")
+                print(f"  Resolución incompatible: archivo={datos['resolucion']}, actual={self.resolucion}")
                 return
             
             if abs(datos['largo'] - self.largo) > 10 or abs(datos['ancho'] - self.ancho) > 10:
-                print(f"  ⚠ Dimensiones incompatibles")
+                print(f"  Dimensiones incompatibles")
                 return
             
             self.matriz_atenuacion = datos['matriz_atenuacion']
@@ -100,11 +78,11 @@ class CiudadReal:
             self.y_vals = np.linspace(0, self.ancho, self.resolucion)
             
             n_urbanos = len(self.indices_urbanos)
-            print(f"\n✓ Matriz de atenuación cargada: {n_urbanos}x{n_urbanos}")
+            print(f"\nMatriz de atenuación cargada: {n_urbanos}x{n_urbanos}")
             print(f"  Celdas urbanizadas: {n_urbanos}")
             
         except Exception as e:
-            print(f"\n⚠ Error cargando matriz: {e}")
+            print(f"\nError cargando matriz: {e}")
     
     def _cargar_pois(self, pois_path):
         if pois_path is None or not os.path.exists(pois_path):
@@ -255,7 +233,6 @@ class CiudadReal:
         return posiciones
     
     def obtener_atenuacion_precalculada_vectorizada(self, x_pts, y_pts, torres_x, torres_y):
-        """Obtiene atenuación para múltiples puntos y torres a la vez"""
         if self.matriz_atenuacion is None or self.idx_global_a_local is None:
             return np.zeros((len(x_pts), len(torres_x)), dtype=float)
         

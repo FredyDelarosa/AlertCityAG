@@ -1,9 +1,5 @@
-# validar.py
-# Script de validación del AG contra métodos alternativos
-
 import random
 import numpy as np
-import json
 from datetime import datetime
 
 from config import *
@@ -14,7 +10,6 @@ from ag import AlgoritmoGenetico
 
 
 class ValidadorAG:
-    """Valida los resultados del AG contra métodos alternativos"""
     
     def __init__(self, ciudad, modelo, presupuesto, min_torres, max_torres):
         self.ciudad = ciudad
@@ -25,7 +20,6 @@ class ValidadorAG:
         self.ag = AlgoritmoGenetico(modelo, ciudad, presupuesto, min_torres, max_torres)
         
     def generar_configuracion_aleatoria(self, n_torres=None):
-        """Genera una configuración aleatoria"""
         if n_torres is None:
             n_torres = random.randint(self.min_torres, self.max_torres)
         
@@ -53,15 +47,12 @@ class ValidadorAG:
         return torres
     
     def generar_configuracion_grilla(self, n_torres=None):
-        """Genera una configuración en grilla uniforme"""
         if n_torres is None:
-            # Calcular número de torres que caben en el presupuesto
             costo_prom_torre = COSTO_BASE_TORRE + 90 * COSTO_POR_DB
             n_torres = min(self.max_torres, int(self.presupuesto / costo_prom_torre))
         
         torres = []
         
-        # Calcular dimensiones de la grilla
         grid_size = int(np.ceil(np.sqrt(n_torres)))
         dx = self.ciudad.largo / (grid_size + 1)
         dy = self.ciudad.ancho / (grid_size + 1)
@@ -84,38 +75,31 @@ class ValidadorAG:
         return torres[:n_torres]
     
     def generar_configuracion_voraz(self):
-        """Algoritmo voraz: añade torres donde más falta hacen"""
         torres = []
         presupuesto_usado = 0
         costo_min_torre = COSTO_BASE_TORRE + POTENCIA_MIN * COSTO_POR_DB
         
         while presupuesto_usado + costo_min_torre <= self.presupuesto:
-            # Evaluar cobertura actual
             if torres:
                 cobertura_actual, _, _ = self.modelo.calcular_cobertura_y_solapamiento(
                     torres, self.ciudad)
             else:
                 cobertura_actual = 0
             
-            # Buscar mejor posición para nueva torre
             mejor_x, mejor_y = 0, 0
             mejor_mejora = 0
             mejor_potencia = POTENCIA_MIN
             
-            # Muestrear posiciones candidatas
             posiciones = self.ciudad.obtener_posiciones_torres_validas()
             if not posiciones:
-                # Fallback: posiciones aleatorias
                 posiciones = [(random.uniform(0, self.ciudad.largo), 
                               random.uniform(0, self.ciudad.ancho)) 
                              for _ in range(50)]
             
-            # Limitar a 30 candidatos por eficiencia
             if len(posiciones) > 30:
                 posiciones = random.sample(posiciones, 30)
             
             for x, y in posiciones:
-                # Probar diferentes potencias
                 for potencia in [POTENCIA_MIN, (POTENCIA_MIN+POTENCIA_MAX)//2, POTENCIA_MAX]:
                     costo_torre = COSTO_BASE_TORRE + potencia * COSTO_POR_DB
                     if presupuesto_usado + costo_torre > self.presupuesto:
@@ -132,7 +116,7 @@ class ValidadorAG:
                         mejor_potencia = potencia
             
             if mejor_mejora <= 0:
-                break  # No se puede mejorar más
+                break
                 
             nueva_torre = {'x': mejor_x, 'y': mejor_y, 'potencia': mejor_potencia}
             torres.append(nueva_torre)
@@ -141,7 +125,6 @@ class ValidadorAG:
         return torres
     
     def evaluar_configuracion(self, torres):
-        """Evalúa una configuración de torres"""
         if not torres:
             return {'cobertura': 0, 'solapamiento': 0, 'costo': 0, 'fitness': 0}
         
@@ -149,7 +132,6 @@ class ValidadorAG:
             torres, self.ciudad)
         costo = sum(COSTO_BASE_TORRE + t['potencia'] * COSTO_POR_DB for t in torres)
         
-        # Calcular fitness similar al AG
         ind_temp = Individuo(torres)
         ind_temp.cobertura = cobertura
         ind_temp.solapamiento = solapamiento
@@ -165,21 +147,18 @@ class ValidadorAG:
         }
     
     def validar(self, solucion_ag, n_aleatorios=50):
-        """Compara la solución AG contra métodos alternativos"""
         print("\n" + "="*60)
         print("VALIDACIÓN DEL ALGORITMO GENÉTICO")
         print("="*60)
         
         resultados = {}
         
-        # 1. Evaluar solución AG
         print("\n[1] Evaluando solución del AG...")
         resultados['AG'] = self.evaluar_configuracion(solucion_ag)
         print(f"    Cobertura: {resultados['AG']['cobertura']:.2f}%")
         print(f"    Torres: {resultados['AG']['n_torres']}")
         print(f"    Fitness: {resultados['AG']['fitness']:.4f}")
         
-        # 2. Promedio de configuraciones aleatorias
         print(f"\n[2] Evaluando {n_aleatorios} configuraciones aleatorias...")
         resultados_aleatorios = []
         for i in range(n_aleatorios):
@@ -197,7 +176,6 @@ class ValidadorAG:
         }
         resultados['Aleatorio (mejor)'] = max(resultados_aleatorios, key=lambda x: x['fitness'])
         
-        # 3. Configuración en grilla
         print("\n[3] Evaluando configuración en grilla uniforme...")
         torres_grilla = self.generar_configuracion_grilla(resultados['AG']['n_torres'])
         resultados['Grilla'] = self.evaluar_configuracion(torres_grilla)
@@ -205,7 +183,6 @@ class ValidadorAG:
         print(f"    Torres: {resultados['Grilla']['n_torres']}")
         print(f"    Fitness: {resultados['Grilla']['fitness']:.4f}")
         
-        # 4. Algoritmo voraz
         print("\n[4] Evaluando algoritmo voraz...")
         torres_voraz = self.generar_configuracion_voraz()
         resultados['Voraz'] = self.evaluar_configuracion(torres_voraz)
@@ -216,7 +193,6 @@ class ValidadorAG:
         return resultados
     
     def generar_reporte(self, resultados, archivo_salida=None):
-        """Genera un reporte de validación"""
         if archivo_salida is None:
             archivo_salida = f"validacion_ag_{datetime.now().strftime('%Y%m%d_%H%M%S')}.txt"
         
@@ -249,7 +225,6 @@ class ValidadorAG:
             
             f.write("-"*70 + "\n\n")
             
-            # Mejora del AG
             f.write("MEJORA DEL AG SOBRE OTROS MÉTODOS:\n")
             f.write("-"*40 + "\n")
             mejora_ale = ((ag['fitness'] - ale_prom['fitness']) / ale_prom['fitness']) * 100 if ale_prom['fitness'] > 0 else 0
@@ -260,19 +235,17 @@ class ValidadorAG:
             f.write(f"Vs. Grilla Uniforme:       +{mejora_grilla:.1f}%\n")
             f.write(f"Vs. Algoritmo Voraz:       +{mejora_voraz:.1f}%\n")
             
-        print(f"\n✅ Reporte guardado: {archivo_salida}")
+        print(f"\nReporte guardado: {archivo_salida}")
         return archivo_salida
 
 
 def main_validacion(solucion_ag=None):
-    """Función principal de validación"""
     from main import RUTA_CALLES, RUTA_MANZANAS, RUTA_POIS, RUTA_DENSIDAD, RUTA_MATRIZ_OBSTACULOS
     
     print("\n" + "="*60)
     print("VALIDACIÓN DE ALERTCITY-GA")
     print("="*60)
     
-    # Cargar ciudad
     print("\nCargando datos de Tuxtla Gutiérrez...")
     ciudad = CiudadReal(RUTA_CALLES, RUTA_MANZANAS, RUTA_POIS, RUTA_DENSIDAD, ruta_matriz=RUTA_MATRIZ_OBSTACULOS)
     modelo = ModeloAcusticoFast()
@@ -284,18 +257,16 @@ def main_validacion(solucion_ag=None):
     
     validador = ValidadorAG(ciudad, modelo, presupuesto, min_torres, max_torres)
     
-    # Si no se proporciona solución AG, ejecutar una optimización rápida
     if solucion_ag is None:
         print("\nEjecutando AG (100 generaciones) para obtener solución de referencia...")
         ag = AlgoritmoGenetico(modelo, ciudad, presupuesto, min_torres, max_torres)
         
         poblacion = []
-        for _ in range(50):  # Población reducida para validación
+        for _ in range(50):
             ind = Individuo.crear_aleatorio(min_torres, max_torres, ciudad)
             ag.evaluar_fitness(ind)
             poblacion.append(ind)
         
-        # Evolución rápida
         for gen in range(100):
             poblacion = ag.poda(poblacion, len(poblacion))
             if (gen + 1) % 20 == 0:
@@ -305,10 +276,8 @@ def main_validacion(solucion_ag=None):
         mejor_ag = max(poblacion, key=lambda x: x.fitness or 0)
         solucion_ag = mejor_ag.torres
     
-    # Validar
     resultados = validador.validar(solucion_ag)
     
-    # Generar reporte
     validador.generar_reporte(resultados)
     
     print("\n" + "="*60)
